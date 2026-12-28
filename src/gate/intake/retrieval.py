@@ -139,16 +139,12 @@ def retrieve(settings: Settings | None = None) -> list[PolicyChunk]:
     return chunks
 
 
-def validate_policy_index(settings: Settings | None = None) -> list[PolicyChunk]:
-    """Fail the process at startup, not a review mid-run, for anything ``retrieve`` refuses.
-
-    Returns the rules, for a caller that starts its one review with them."""
+def validate_policy_index(settings: Settings | None = None) -> None:
+    """Fail the process at startup, not a review mid-run, for anything ``retrieve`` refuses."""
     settings = settings or get_settings()
-    chunks = retrieve(settings)
-    log.info("policies_loaded", ids=[chunk.policy_id for chunk in chunks])
+    log.info("policies_loaded", ids=[chunk.policy_id for chunk in retrieve(settings)])
     # Here and not in `_extra_chunks`, which runs again for every review.
     if settings.gate_extra_policy_dir is not None:
         for path in sorted(settings.gate_extra_policy_dir.iterdir()):
             if path.suffix.lower() != ".md":
                 log.warning("own_rules_not_read", path=str(path), reason="not a *.md file")
-    return chunks

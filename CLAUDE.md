@@ -73,8 +73,11 @@ the function) run the same graph. Keep it so: `seeded_state` builds the first st
 returns the results that stand in the state at the human gate, and raises `ReviewError` when the pull
 request never loaded.
 
-- The function seeds `policy_context` and gives `GitHubSource` its own settings, because `get_settings()`
-  is shared by the whole process and a caller may run several reviews in threads.
+- Without the page only `ANTHROPIC_API_KEY` and `GATE_GITHUB_TOKEN` may come from `.env`
+  (`settings_without_dotenv`), because the working folder can be a checkout of the pull request, whose
+  `.env` would then pick the rules, the models or the trace address. The page reads its whole `.env`.
+- The function gives its review these settings with `use_settings`, a context variable that `get_settings()`
+  looks at first. Read settings only through `get_settings()`, or a review falls back to the page's.
 - Each call has an event loop of its own, so two calls must never share an asyncio object through a module
   global or a cache. The locks in `workspace.py` are per target folder for that reason.
   `_OwnConnections` in `llm/models.py` is there because `ChatAnthropic` caches its HTTP client.
@@ -232,7 +235,7 @@ this survives process restarts.
 ## Conventions specific to this repo
 
 - **Config**: all knobs are env-driven via `pydantic-settings` (`config.py`, `GATE_*` prefix).
-  `get_settings()` is `lru_cache`d — tests must `get_settings.cache_clear()` (conftest does this).
+  The process-wide `get_settings()` is cached — tests must `get_settings.cache_clear()` (conftest does this).
 - **Paths**: never use CWD-relative paths for shipped assets. `paths.py` anchors them to
   `ASSET_ROOT`, resolved from `__file__` — the wheel's bundled copy (`gate/_bundled/`, populated by
   hatch `force-include`) when present, else the repo root. `data/`, `static/` and `rules/` are all

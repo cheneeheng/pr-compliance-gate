@@ -17,7 +17,8 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - **One command and one Python function that review a pull request without the web page.**
   `pr-compliance-gate URL [--rules FOLDER]` prints one line per rule and ends with `0`, `1` or `2`, and
   `gate.review.review_pull_request(url, rules)` returns the same results or raises `ReviewError`. Neither
-  waits for a person or keeps the review. See `docs/guide/how-to/HT-07-review-without-the-page.md`.
+  waits for a person or keeps the review. From a `.env` file they take only `ANTHROPIC_API_KEY` and
+  `GATE_GITHUB_TOKEN`, so that a pull request cannot bring one that changes its own review. See `docs/guide/how-to/HT-07-review-without-the-page.md`.
 - **A measurement of the judgements.** `tests/system/measure_judgements.py` reviews 18 labelled sample
   pull requests several times and reports, for each rule, how often a breach is missed or a clean change
   is flagged, how often the risk score is in its expected range, and how much both move between runs.

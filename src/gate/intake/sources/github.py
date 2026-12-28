@@ -201,16 +201,12 @@ async def _all_changed_files(client: httpx.AsyncClient, ref: PRRef) -> list[str]
 class GitHubSource:
     source_name: Literal["fixture", "github"] = "github"
 
-    def __init__(self, settings: Settings | None = None) -> None:
-        """``settings`` replace the shared ones, for a review with a clone folder of its own."""
-        self._settings = settings
-
     async def resolve(self, ref_input: str) -> PRRef:
         """Parse the URL, then make the single metadata round trip that proves the repo exists
         and the token can see it. Bounded — one call, no retry, no clone — which is what makes a
         bad URL a 422 and an unreadable repo a 404 *before* a review row exists."""
         owner, repo, number = parse_pr_url(ref_input)
-        async with _client(self._settings or get_settings()) as client:
+        async with _client(get_settings()) as client:
             data = (await _get(client, "pull", _pull_path(owner, repo, number))).json()
         return PRRef(
             owner=owner,
@@ -223,7 +219,7 @@ class GitHubSource:
         )
 
     async def load(self, ref_input: str, ref: PRRef | None) -> PRPayload:
-        settings = self._settings or get_settings()
+        settings = get_settings()
         resolved = ref if ref is not None else await self.resolve(ref_input)
         pr_id = display_id(resolved)
         try:

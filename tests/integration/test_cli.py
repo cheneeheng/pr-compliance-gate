@@ -60,9 +60,11 @@ def test_one_line_is_printed_for_each_rule(
 def test_a_dotenv_file_that_is_read_is_named(
     pipeline: Any, pull_request: Any, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    Path(".env").write_text("GATE_MAX_CYCLES=1\n", encoding="utf-8")
+    Path(".env").write_text("GATE_MAX_CYCLES=many\n", encoding="utf-8")
     assert main([pull_request.url]) == 0
-    assert f"Settings are read from {Path('.env').resolve()}\n" in capsys.readouterr().err
+    assert f"The key and the token can come from {Path('.env').resolve()}. No other" in (
+        capsys.readouterr().err
+    )
 
 
 # ---- F11 A2 --------------------------------------------------------------------------------------

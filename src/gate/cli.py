@@ -18,7 +18,8 @@ exit codes:
   2  the pull request was not reviewed, and the cause is printed
 
 ANTHROPIC_API_KEY must be set in the environment or in a .env file in the working folder.
-GATE_GITHUB_TOKEN is needed for a private repository only.
+GATE_GITHUB_TOKEN is needed for a private repository only, and can stand in the same places.
+All other settings are read from the environment only.
 """
 
 
@@ -58,7 +59,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         _say(f"Reviewing {args.url}, which can take some minutes.")
         if Path(".env").is_file():
-            _say(f"Settings are read from {Path('.env').resolve()}")
+            _say(
+                f"The key and the token can come from {Path('.env').resolve()}. "
+                "No other setting in it is used."
+            )
         return _review(args.url, args.rules)
     except KeyboardInterrupt:
         _say("error: interrupted")
@@ -73,7 +77,7 @@ def _review(url: str, rules: str | None) -> int:
 
     from fastapi import FastAPI
 
-    from gate.config import get_settings
+    from gate.config import settings_without_dotenv
     from gate.graph.results import unsettled
     from gate.review import review_pull_request
     from gate.telemetry.tracing import init_tracing, shutdown_tracing
@@ -83,7 +87,9 @@ def _review(url: str, rules: str | None) -> int:
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     # Tracing is on by default, and an address where nothing answers would print a stack trace.
     logging.getLogger("opentelemetry").setLevel(logging.CRITICAL)
-    init_tracing(FastAPI(), get_settings())  # it wants an app to instrument, and there is none
+    init_tracing(
+        FastAPI(), settings_without_dotenv()
+    )  # it wants an app to instrument, and there is none
     try:
         results = review_pull_request(url, rules)
     finally:

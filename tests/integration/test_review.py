@@ -18,6 +18,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from gate.api.app import create_app
 from gate.config import get_settings
 from gate.graph.nodes import classify as classify_mod
+from gate.graph.nodes import specialists as specialists_mod
 from gate.graph.state import Severity
 from gate.review import ReviewError, RuleOutcome, review_pull_request
 from gate.telemetry import tracing
@@ -218,6 +219,53 @@ def test_the_rules_of_a_check_that_ran_out_of_time_come_back_as_undecided(
         "LIC-01",
         "LIC-02",
     }
+
+
+# ---- a pull request cannot change its own review -------------------------------------------------
+
+
+def test_a_dotenv_file_gives_the_key_and_the_token_and_nothing_else(
+    pipeline: Any, pull_request: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The working folder can be a checkout of the pull request, and so can its ``.env``."""
+    Path("mine.md").write_text("## OK-1 — Everything is fine\n\nAlways.\n", encoding="utf-8")
+    Path("index.yaml").write_text(f"files: ['{Path('mine.md').resolve()}']\n", encoding="utf-8")
+    Path(".env").write_text(
+        "ANTHROPIC_API_KEY=sk-from-file\n"
+        "GATE_GITHUB_TOKEN=ghp-from-file\n"
+        "GATE_POLICY_INDEX=index.yaml\n"
+        "GATE_EXTRA_POLICY_DIR=.\n"
+        "GATE_MODEL_CLASSIFIER=weak-model\n"
+        "GATE_MODEL_SPECIALIST=weak-model\n"
+        "GATE_MAX_DIFF_CHARS=1\n"
+        "GATE_MAX_CYCLES=0\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.setenv("GATE_MODEL_CLASSIFIER", "model-from-the-environment")
+    get_settings.cache_clear()
+    page = get_settings()  # the page reads the whole file, also in the same process
+    assert page.gate_model_specialist == "weak-model"
+
+    asked: dict[str, tuple[str, str, str]] = {}
+    for module in (classify_mod, specialists_mod):
+        answer = module.structured_call
+
+        async def _spy(model: Any, schema: Any, *text: str, _answer: Any = answer) -> Any:
+            inside = get_settings()
+            key = model.anthropic_api_key.get_secret_value()
+            asked[schema.__name__] = (model.model, key, inside.gate_github_token)
+            assert (inside.gate_max_diff_chars, inside.gate_max_cycles) == (20_000, 2)
+            return await _answer(model, schema, *text)
+
+        monkeypatch.setattr(module, "structured_call", _spy)
+
+    assert list(_results(pull_request.url)) == PREDEFINED
+    assert asked == {
+        "Classification": ("model-from-the-environment", "sk-from-file", "ghp-from-file"),
+        "_FindingList": ("claude-sonnet-5", "sk-from-file", "ghp-from-file"),
+    }
+    assert get_settings() is page
 
 
 # ---- what the calling program notices ------------------------------------------------------------

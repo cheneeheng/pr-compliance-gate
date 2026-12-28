@@ -10,6 +10,11 @@
 
 Each review calls the paid models, like a review from the page.
 
+The settings of the page's `.env` do not apply here. Only `ANTHROPIC_API_KEY` and `GATE_GITHUB_TOKEN` are
+read from a `.env` file, because the working folder can be a checkout of the pull request, which could
+bring a `.env` that changes its own review. Set every other setting, such as `GATE_EXTRA_POLICY_DIR` or
+`GATE_MODEL_SPECIALIST`, in the environment.
+
 ## With the command
 
 ```bash
@@ -63,7 +68,7 @@ else:
 - `ReviewError` is the only error, and its text is the cause. It stands for exit code 2.
 - The call takes minutes and blocks. In a program with an event loop, or in a notebook, write
   `await asyncio.to_thread(review_pull_request, url)`. Several calls may run at once in threads.
-- The settings are read once per process, the rule files for each call.
+- The settings and the rule files are read for each call.
 - `reason` can come from a model that read the pull request. Treat it as untrusted text before you put it
   in a page or a terminal. The command already prints it as plain text.
 - The function sets up no tracing. If your program has set up OpenTelemetry, its exporter gets the spans of
@@ -79,9 +84,8 @@ with a backup, a log below its cache folder with the names of the tools it calle
 
 ## In a CI job
 
-Run the command in a folder of its own, not in a checkout of the pull request it reviews. The gate reads
-`.env` from the working folder, so a pull request could bring one that changes the rules or the address the
-traces go to. The command names the `.env` file it reads.
+Set the key and the token in the environment of the job. A value there wins over a `.env` file that the
+pull request brings, and the command names such a file when there is one.
 
 ---
 
