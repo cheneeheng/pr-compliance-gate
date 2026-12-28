@@ -43,11 +43,9 @@ others to the security specialist.
 
 ## When your rules are checked
 
-Your rules are added to the predefined ones on every kind of change, documentation included. The
-risk score comes first: a change that scores below `GATE_RISK_THRESHOLD` is approved before any
-specialist runs, so no rule is checked on it, neither yours nor a predefined one. The model that
-gives the score sees the first 300 characters of each rule. Set `GATE_RISK_THRESHOLD=0` to have the
-rules checked on every change, at a higher cost.
+On every pull request, next to the predefined ones, whatever the kind of change and the risk score. Each
+of your rules gets a result of its own in the **Rules** panel: see
+[HT-01](HT-01-review-a-pull-request.md#rules).
 
 ## If the server does not start
 

@@ -9,7 +9,8 @@
 
 ## Why the review stopped
 
-A review reaches you for one of these reasons; the panels tell you which:
+A review reaches you when a rule is `broken` or `undecided`. The **Rules** panel names those rules, and
+the other panels tell you more:
 
 | Signal on the page | Why it stopped |
 |---|---|

@@ -9,45 +9,41 @@
 
 | Outcome | Meaning | How it was reached |
 |---|---|---|
-| `auto_approved` | Approved automatically. No human saw it. | One of two ways, and the rationale says which: the risk score fell below the threshold, so **no rule was checked**, or the specialists checked the rules and found nothing that needs a person. |
+| `auto_approved` | Approved automatically. No human saw it. | The specialists checked every rule, and each one is `passed` or `warning`. |
 | `approved` | Approved by a person. | The review reached the human gate and someone clicked **Approve**. |
 | `rejected` | Rejected by a person. | The review reached the human gate and someone clicked **Reject**. |
 
 There is no automatic rejection. Every negative outcome is a human decision — the machine can
-only approve cheaply or escalate.
+only approve or escalate.
 
 ## Work out why
 
 Read the panels bottom-up from the verdict:
 
-1. **Verdict → rationale.** The path the review took: whether the rules were checked, the risk score
-   against the limit, the findings, and what sent it to a person.
+1. **Verdict → rationale.** How many rules have which result, the ids of those that are not `passed`,
+   and what sent the review to a person. The **Rules** panel has the reason for each.
 2. **Escalation.** If populated, this is why a human was involved. The reasons are listed in
    [HT-02](HT-02-decide-at-the-human-gate.md#why-the-review-stopped).
 3. **Findings.** The policy citations. A `block` severity here is the usual reason a review left
    the automatic path.
 4. **Investigation.** What the sub-agent actually read, and what it cost.
-5. **Risk.** The score, the level, and the reasons behind them.
-6. **Classification.** The change type that framed everything downstream.
+5. **Risk** and **Classification.** Background on the change. Neither decides anything.
 
 ## Common patterns
 
-- **`auto_approved`, `no rule was checked, because the risk is below the limit`** — the cheap path.
-  Empty Findings, Investigation and Escalation panels are normal here.
-- **`auto_approved`, `the rules were checked`** — the specialists ran. Findings can hold `info` and
-  `warn` entries: they do not stop a review, so read them.
-- **`auto_approved`, `no rule applies to this kind of change`** — the specialists ran without a rule.
-  Documentation changes have no predefined rules.
-- **`approved` with a `block` finding** — a human overrode the specialist. The decision note, if
-  one was written, records why.
+- **`auto_approved`, `every rule was checked, 7 passed`** — the clean path. Empty Findings, Investigation
+  and Escalation panels are normal here.
+- **`auto_approved` with a `warning`** — a `warn` finding does not stop a review, so read it.
+- **`approved` with a `broken` rule** — a human overrode the specialist. The rule stays `broken` in the
+  review. The decision note, if one was written, records why.
 - **`approved` or `rejected` with an escalation of `timeout`** — the specialists never finished;
   the human decided without their input. Worth re-running the review if the outcome matters.
 - **An Investigation summary starting `investigation inconclusive:`** — the sub-agent ran out of
   budget or errored. When it failed, the review goes to a human with the reason
   `investigation_failed`.
 - **`approved` or `rejected` with an escalation of `pr_too_large` or `source_unavailable`** — the
-  pull request was never reviewed at all. Every panel above the verdict is empty, and the human
-  decided with no machine input whatsoever. The rationale says that the pull request never loaded.
+  pull request was never reviewed at all. Every rule is `undecided`, the panels for risk and findings are
+  empty, and the human decided with no machine input whatsoever. The rationale says that the pull request never loaded.
 
 If tracing is enabled, the **Open Langfuse** link plus the `gate.thread_id` search term beside it
 show the same sequence with timings and per-call costs attached — including both halves of a

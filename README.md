@@ -3,12 +3,12 @@
 A LangGraph + Claude Agent SDK pipeline that reviews pull requests against security, licensing,
 and data-handling policy before merge — cost-gated, human-in-the-loop.
 
-A Haiku classifier and risk scorer gate the pipeline: sub-threshold changes are auto-approved
-without ever invoking a Sonnet specialist. Everything above the threshold fans out to parallel
-security and license specialists, which can request a deeper autonomous investigation — an Agent
+Every rule is checked on every pull request and ends with one result: `passed`, `warning`, `broken` or
+`undecided`. A Haiku classifier and risk scorer describe the change, then security and license
+specialists check it in parallel against all rules. They can request a deeper autonomous investigation — an Agent
 SDK sub-agent with four read-only sandboxed tools (including semgrep over a committed, pinned
-ruleset) and hard turn/tool/byte budgets. Blocking or contested reviews stop at a human approval
-gate. Every step is checkpointed to SQLite, so a review survives a process restart and resumes
+ruleset) and hard turn/tool/byte budgets. A review with a `broken` or `undecided` rule stops at a human
+approval gate. Every step is checkpointed to SQLite, so a review survives a process restart and resumes
 where it stopped, and every run is traced end-to-end over OTLP.
 
 Pull requests come from **live GitHub** by URL — metadata and the diff over GitHub's REST
@@ -34,8 +34,8 @@ cp .env.example .env                      # then set ANTHROPIC_API_KEY (+ GATE_G
 uv run uvicorn gate.api.app:app           # serve the API + UI on http://127.0.0.1:8000
 ```
 
-Two steps plus the server — policy retrieval is a deterministic `change_type` → file lookup
-(`data/policies/index.yaml`), so there is no corpus to embed and no vector store to build.
+Two steps plus the server — policy retrieval is a deterministic file read
+(`data/policies/index.yaml` lists the files), so there is no corpus to embed and no vector store to build.
 
 Optional, for traces:
 
@@ -76,7 +76,7 @@ runbook for operators.
 
 The gate ships with a few predefined rules in `data/policies/`. To add yours, write them in a folder
 of your own, one `## PRIV-01 — Title` heading per rule, and set `GATE_EXTRA_POLICY_DIR` to it. They are
-checked next to the predefined ones on every kind of change that reaches the specialists.
+checked next to the predefined ones on every change.
 [How to add your own rules](docs/guide/how-to/HT-05-add-your-own-rules.md) has the steps.
 
 ## Pipeline
@@ -84,14 +84,11 @@ checked next to the predefined ones on every kind of change that reaches the spe
 ```mermaid
 flowchart TD
     source{"PRSource adapter<br/>fixture ∥ GitHub REST"} --> intake
-    intake(["intake<br/>the PR is already loaded"]) -->|"load failed:<br/>pr_too_large,<br/>source_unavailable"| human
-    intake --> classify["classify<br/>Haiku"]
-    classify --> retrieve["retrieve_policy<br/>deterministic file lookup"]
-    retrieve --> risk{"risk_score<br/>Haiku"}
-
-    risk -->|"COST GATE 1<br/>low risk: no Sonnet spend"| verdict
-    risk -->|"low risk, but the diff was cut"| human
-    risk -->|"at or above threshold"| specialists
+    intake(["intake<br/>the PR is already loaded"]) --> retrieve["retrieve_policy<br/>every rule, each still undecided"]
+    retrieve -->|"load failed:<br/>pr_too_large,<br/>source_unavailable"| human
+    retrieve --> classify["classify<br/>Haiku"]
+    classify --> risk["risk_score<br/>Haiku, for information"]
+    risk -->|"at any score"| specialists
 
     subgraph specialists ["specialists — Sonnet, parallel, timeout-wrapped"]
         direction LR
@@ -99,11 +96,11 @@ flowchart TD
         licensing["license"]
     end
 
-    specialists --> reconcile{"reconcile<br/>pure-Python rule ladder"}
+    specialists --> reconcile{"reconcile<br/>a result for every rule,<br/>pure-Python ladder"}
 
-    reconcile -->|"COST GATE 2<br/>needs more context<br/>and loop budget remains"| investigate
+    reconcile -->|"COST GATE<br/>needs more context<br/>and loop budget remains"| investigate
     reconcile -->|"blocking finding or scan hit, timeout,<br/>cut diff, unknown rule, failed investigation,<br/>budget exhausted, disagreement,<br/>or a person asked for more"| human
-    reconcile -->|"clean"| verdict
+    reconcile -->|"every rule passed or warning"| verdict
 
     investigate["investigate<br/>Agent SDK sub-agent<br/>4 read-only sandboxed tools<br/>read_file · grep_repo · list_dir · run_semgrep<br/>hard turn / tool / byte budgets"] --> specialists
 
@@ -121,14 +118,18 @@ flowchart TD
     class human person
 ```
 
-Green is the cheap path — Haiku, retrieval, and pure-Python routing. Orange is where real money is
-spent: the Sonnet specialists and the Agent SDK investigator. The two gates exist to keep traffic
-out of the orange band, and `reconcile` decides the route in plain Python, never with an LLM call.
+Green is cheap — Haiku, retrieval, and pure-Python routing. Orange is where real money is spent: the
+Sonnet specialists, which run on every pull request, and the Agent SDK investigator, which runs only
+behind the cost gate. A review with no open question makes four model calls: two Haiku and two
+Sonnet. `reconcile` decides the route in plain Python, never with an LLM call.
 Every node checkpoints to SQLite, so the human gate can hold a review across a restart.
 
-An approval without a person is never given on a diff that was cut for size, on a finding that cites
-an unknown rule, or after a failed investigation. The rationale of each verdict says whether the
-rules were checked: below the threshold they are not.
+Plain code works out the result of each rule, never a model. A rule is `passed` only when a specialist
+had it in its prompt, saw the whole change and raised no concern or only a note. It is `undecided` when
+the diff was cut for size, a specialist ran out of time or cited a rule it was not given, a question is
+still open, an investigation failed, or the static scan contradicts. Only a review with no `broken` and
+no `undecided` rule is approved without a person. One limit: a changed file that the diff shows only as
+`Binary files ... differ` is not seen by any model and does not make a rule `undecided`.
 
 The **intake short-circuit** is the one edge that exists purely to save money: when the adapter
 could not load a PR at all — the diff is missing, so the outcome is already decided — the review
@@ -137,8 +138,8 @@ It still runs *through* the graph, so a failed review is checkpointed, resumable
 any other.
 
 Every run is instrumented with OpenTelemetry and exported over OTLP to a self-hosted Langfuse.
-That is what turns the cost claims above from assertions into evidence: filter traces on
-`gate.risk.level=low` and there are no Sonnet spans. The detail view deep-links each review to its
+That is what turns the cost claims above from assertions into evidence: each trace shows every model
+call with its cost. The detail view deep-links each review to its
 trace.
 
 ## Demo script
@@ -147,15 +148,14 @@ Each beat names the failure-mode or cost feature it demonstrates. This arc is th
 it headless (no UI, scripted human decisions, narrated stage-by-stage) with
 `uv run python examples/demo.py` — each beat below maps to one section of its output.
 
-1. **`001_docs_typo` — auto-approved, no Sonnet spend.** A README typo classifies as `docs`,
-   scores below the risk threshold, and exits at `verdict(auto_approved)` straight from the
-   Haiku scorer. Open the Langfuse trace: no Sonnet spans exist. **Cost gate #1, proven rather
-   than asserted.**
+1. **`001_docs_typo` — every rule checked, auto-approved.** A README typo classifies as `docs` and
+   scores low, and both specialists still check it against all rules. Each rule is `passed`, so the
+   verdict is `auto_approved` without a person and without an investigation.
 
 2. **`002_new_dependency` — license block, human reject.** Adding a GPL-3.0 runtime dependency
-   classifies as `dependency`, clears the risk gate into the specialists, and the license
-   specialist raises a `block` finding citing `LIC-02` — against a chunk that was retrieved
-   deterministically, not sampled by a top-k score. Reconcile routes to the human gate; the
+   classifies as `dependency`, and the license specialist raises a `block` finding citing `LIC-02` —
+   against a chunk that was retrieved deterministically, not sampled by a top-k score. `LIC-02` is
+   `broken`. Reconcile routes to the human gate; the
    reviewer clicks **Reject**. Verdict: `rejected`.
 
 3. **`003_auth_change` — investigation then human approve.** A session-validation refactor
@@ -163,7 +163,7 @@ it headless (no UI, scripted human decisions, narrated stage-by-stage) with
    (it cannot confirm the change is safe from the diff alone). Reconcile routes to
    **investigate** — the Claude Agent SDK sub-agent reads `src/acme/auth.py` and the logging
    config under hard turn/tool/byte budgets (tool-call count and cost estimate are visible in
-   the UI). **Cost gate #2**: the investigator runs only because reconcile's rule 3 fired. The
+   the UI). **The cost gate**: the investigator runs only because reconcile's rule 3 fired. The
    review reaches the human gate; the reviewer clicks **Request more info** (the note becomes an
    investigation lead), a re-investigation runs within the shared loop budget, and the reviewer
    then **Approves**. Verdict: `approved`. The trace shows the tool calls, the semgrep spans, the
@@ -183,13 +183,13 @@ All configuration is env-driven (see `.env.example`). Notable knobs:
 
 | Var | Meaning |
 |---|---|
-| `GATE_RISK_THRESHOLD` / high bound (75) | cost gate #1 boundary and the low/medium/high split |
+| `GATE_RISK_THRESHOLD` / high bound (75) | the low/medium/high split of the risk score, a label that decides nothing |
 | `GATE_MAX_CYCLES` | total investigations per review (machine + human `request_info` share it) |
 | `GATE_SPECIALIST_TIMEOUT_S` | per-specialist timeout; on timeout the review escalates, never hangs |
 | `GATE_INVESTIGATOR_MAX_TURNS` / `_MAX_TOOL_CALLS` / `_MAX_FILE_CHARS` | investigator hard budgets |
-| `GATE_MODEL_*` | model per tier (Haiku for the cheap gate, Sonnet for specialists/investigator) |
+| `GATE_MODEL_*` | model per tier (Haiku for classification and risk, Sonnet for specialists/investigator) |
 | `GATE_MODEL_*_EFFORT` | reasoning effort (`low`…`max`) for that tier's model; never sent to Haiku |
-| `GATE_POLICY_INDEX` | override for `data/policies/index.yaml`; validated at startup, never mid-review |
+| `GATE_POLICY_INDEX` | override for `data/policies/index.yaml`, the list of predefined rule files; validated at startup |
 | `GATE_EXTRA_POLICY_DIR` | a folder with your own rule files, checked next to the predefined ones |
 | `GATE_STATE_VERSION` | checkpoint schema generation; a mismatch refuses to start rather than crashing on resume |
 | `GATE_OTEL_ENABLED` | kill switch — `false` installs a no-op tracer so the app runs with no backend |
@@ -232,10 +232,8 @@ against a local bare repo; the default suite makes no network call at all.
   dev-time sidecar, not app deployment)
 - Pagination on list endpoints
 - Multi-repo or org-wide policy sync; the policy corpus stays local and hand-authored
-- Embedding-based policy retrieval — revisit only when a single `change_type` maps to more policy
-  text than fits alongside the diff, or when policies within one category overlap enough that only
-  semantic similarity separates them. Raw policy count is not the trigger; 2,000 policies cleanly
-  partitioned by category are still a lookup problem
+- Embedding-based policy retrieval — it would leave rules out, and a rule that is left out looks the
+  same as one that passed. Revisit only when all rules together no longer fit alongside the diff
 
 PyPI publication was held behind live GitHub intake, on the grounds that a package implying "worth
 installing for real work" should not read pull requests from local fixtures. That intake shipped in

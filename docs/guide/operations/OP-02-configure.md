@@ -21,7 +21,7 @@ Check a setting actually took effect by observing behaviour, not by trusting the
 |---|---|---|
 | `GATE_DB_PATH` | `checkpoints.db` | SQLite checkpoint file. Deleting it loses every review's history and any review paused at the human gate. |
 | `GATE_STATE_VERSION` | `2` | Schema generation of the checkpointed state, stamped into the database on first use. If it does not match, the app **refuses to start** rather than crashing on resume. There is no migration for local demo data: delete `checkpoints.db` and re-run. |
-| `GATE_POLICY_INDEX` | *(unset)* | Overrides the policy index location. Unset, it resolves to the bundled/repo copy of `data/policies/index.yaml` — never a working-directory-relative path. |
+| `GATE_POLICY_INDEX` | *(unset)* | Overrides the policy index location. The file lists the predefined rule files under `files`. Unset, it resolves to the bundled/repo copy of `data/policies/index.yaml` — never a working-directory-relative path. |
 | `GATE_EXTRA_POLICY_DIR` | *(unset)* | A folder with your own rule files, checked next to the predefined rules whatever the kind of change. See [HT-05](../how-to/HT-05-add-your-own-rules.md). |
 | `GATE_WORKSPACE_DIR` | `data/workspaces` | Clone cache for live pull requests, keyed by `head_sha`. Safe to delete; it is re-cloned on demand. |
 | `GATE_WORKSPACE_MAX_GB` | `5` | Cache budget. Least-recently-used workspaces are evicted at startup and after each clone. |
@@ -69,7 +69,7 @@ Each tier is a pair: a model id, and the reasoning effort sent with it.
 |---|---|---|
 | `GATE_MODEL_CLASSIFIER` | `claude-haiku-4-5` | The cheap tier: classification and risk scoring. Every review pays for this. |
 | `GATE_MODEL_CLASSIFIER_EFFORT` | `high` | Effort for that tier. Inert while the tier is Haiku (see below). |
-| `GATE_MODEL_SPECIALIST` | `claude-sonnet-5` | The security and license specialists. Only reviews above the risk threshold pay for this. |
+| `GATE_MODEL_SPECIALIST` | `claude-sonnet-5` | The security and license specialists. Every review pays for this, once per specialist and again after each investigation. |
 | `GATE_MODEL_SPECIALIST_EFFORT` | `high` | Effort for that tier. |
 | `GATE_MODEL_INVESTIGATOR` | `claude-sonnet-5` | The autonomous sub-agent. Only investigations pay for this. |
 | `GATE_MODEL_INVESTIGATOR_EFFORT` | `high` | Effort for that tier, applied to both the sub-agent's tool loop and its final summarizing turn. |
@@ -79,8 +79,8 @@ Each tier is a pair: a model id, and the reasoning effort sent with it.
 
 An effort is one of `low`, `medium`, `high`, `xhigh`, or `max` — how much reasoning the model
 spends per call. Anything outside that set fails at startup rather than mid-review. Lowering the
-specialist and investigator efforts is the cheapest way to cut spend above the risk gate; raising
-them costs more on every call that gets past it.
+specialist and investigator efforts is the cheapest way to cut spend; raising them costs more
+on every review.
 
 Effort reaches only the tiers that accept it — Sonnet, Opus, and Fable. A model id containing
 `haiku` is never sent one, because Haiku has no effort control and the API rejects the call. That
@@ -94,14 +94,14 @@ temperature 0, so repeated reviews of one fixture can word their findings differ
 tiers keep temperature 0. This affects wording, not the routing rules — `reconcile` is plain
 code.
 
-## The risk gate
+## The risk level
 
 | Var | Default | Valid range | Effect |
 |---|---|---|---|
-| `GATE_RISK_THRESHOLD` | `40` | 0–100, below the high bound | Scores **below** this end the review immediately at `auto_approved`. Raising it approves more automatically and spends less; lowering it sends more work to the specialists. Set to `0` to send everything to the specialists. |
-| `GATE_RISK_HIGH_BOUND` | `75` | above the threshold, ≤ 100 | The `medium`/`high` boundary. Scores at or above it are labelled `high`. This affects the displayed level only — routing turns on the threshold. |
+| `GATE_RISK_THRESHOLD` | `40` | 0–100, below the high bound | Scores **below** this are labelled `low`, others `medium` or `high`. It is a label only: every rule is checked at any score, and no score approves a review. |
+| `GATE_RISK_HIGH_BOUND` | `75` | above the threshold, ≤ 100 | The `medium`/`high` boundary. Scores at or above it are labelled `high`. |
 
-The level is derived in application code from the score, so retuning the gate never means
+The level is derived in application code from the score, so moving these limits never means
 re-prompting a model.
 
 ## Orchestration budgets
@@ -145,7 +145,7 @@ shell access.
    ```
 
 4. Start a review and confirm the new behaviour — for example, after raising
-   `GATE_RISK_THRESHOLD`, a previously escalating fixture should now come back `auto_approved`.
+   `GATE_RISK_THRESHOLD`, a score just below it should now show the level `low`.
 
 **Verify:** the behaviour changed as intended. There is no endpoint that echoes effective
 configuration; behaviour is the check.

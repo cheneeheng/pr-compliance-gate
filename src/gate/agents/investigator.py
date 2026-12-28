@@ -160,7 +160,7 @@ def tool_span(tracker: _Tracker, name: str, target: str) -> Iterator[trace.Span]
     """One child span per tool call, carrying the tool name and its sandboxed argument.
 
     Parented explicitly to the investigation span: the SDK runs tool handlers on its own tasks,
-    which ambient OTel context does not follow. This is what makes cost gate #2 *demonstrable*
+    which ambient OTel context does not follow. This is what makes the cost gate *demonstrable*
     rather than asserted — the trace shows the harness stopping at its budget.
 
     Yields the span so a tool can add its own result attributes; duration comes free from the

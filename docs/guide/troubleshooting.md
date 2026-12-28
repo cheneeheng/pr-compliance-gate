@@ -20,7 +20,8 @@ to your operator — see [`operations/OP-05-incident-runbook.md`](operations/OP-
 | Banner: `Already decided — refreshing.` | The decision was already submitted — a double-click or a second tab. | Nothing to do; the page refreshes to the current state. |
 | Banner: `Decision failed: …` | The submission did not reach the server. | The buttons re-enable. Retry once. If it fails again, report the message. |
 | Decision buttons never appear despite `awaiting_human` | The page missed a poll. | Click **← Reviews**, then reopen the review. |
-| Findings cite no policy id, or none at all | The change's `change_type` maps to no policy file, or the corpus is thin for it. | Operator issue: check `data/policies/index.yaml`. |
+| A rule you expect is missing from the **Rules** panel | Its file is not loaded. | Operator issue: check `data/policies/index.yaml` and `GATE_EXTRA_POLICY_DIR`. |
+| A rule reads `undecided` | The gate could not check it fully. The reason beside it says why. | Read the change against that rule yourself, then decide. |
 | Banner: `Failed to start review: …` naming GitHub or `GATE_GITHUB_TOKEN` | GitHub refused the pull request before a review began. The message says why: not found, private, a rejected token, or a rate limit. | Check the URL; wait out a rate limit. A token problem is an operator fix. |
 | Escalation panel reads `pr_too_large` | The pull request has more changed files than `GATE_GH_MAX_FILES`, or a diff larger than GitHub serves. | Deliberate: the gate refuses rather than reviewing a subset. Split the PR, or ask your operator to raise the cap. |
 | Escalation panel reads `diff_truncated` | The diff is longer than `GATE_MAX_DIFF_CHARS`. The text names the files the models did not see whole. | Read those files yourself, split the PR, or ask your operator to raise the limit. |

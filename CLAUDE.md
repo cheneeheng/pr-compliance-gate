@@ -77,26 +77,22 @@ semantics:
 Flow (`graph/build.py` docstring is the authoritative wiring):
 ```
 PRSource.resolve (handler) -> thread registered -> PRSource.load (background) -> ainvoke
-intake -> human_gate            (escalation seeded by a failed load; the intake short-circuit)
-intake -> classify (Haiku) -> retrieve_policy -> risk_score (Haiku)
-  score < GATE_RISK_THRESHOLD -> verdict(auto_approved)        [COST GATE #1: no Sonnet spend]
-                              -> human_gate when the diff was cut (`diff_truncated`)
-  else -> {security, license} specialists (Sonnet, parallel)   -> reconcile
+intake -> retrieve_policy (every rule, each `undecided`)
+  -> human_gate                 (escalation seeded by a failed load; the short-circuit)
+  -> classify (Haiku) -> risk_score (Haiku, for information)
+  -> {security, license} specialists (Sonnet, parallel, at any score) -> reconcile
     reconcile routes to: investigate | human_gate | verdict
-    investigate (Agent SDK) loops back to specialists          [COST GATE #2]
+    investigate (Agent SDK) loops back to specialists          [THE COST GATE]
     human_gate: approve|reject -> verdict ; request_info -> investigate
 ```
 
 ### Three subsystems added in v2
 
-- **Deterministic policy retrieval** (`intake/retrieval.py`): `data/policies/index.yaml` maps each
-  `change_type` to policy files, plus whole-token keyword overrides against `touched_areas`.
-  There is no vector store and no embedding model. `validate_policy_index()` runs in the lifespan
-  and fails the *process* on an unmapped enum member, a missing file, or a heading without a
-  parseable `policy_id` — a runtime "unknown change_type → empty list" fallback would be
-  unreachable in a correct install, and unreachable branches are what this codebase deletes rather
-  than pragmas. A user's own rules come from `GATE_EXTRA_POLICY_DIR` and are appended on every
-  change, whatever its `change_type`. A `LIC-` id goes to the license specialist and **every** other
+- **Deterministic policy retrieval** (`intake/retrieval.py`): `retrieve()` returns every rule on every
+  change: the files that `data/policies/index.yaml` lists, then the user's own rules from
+  `GATE_EXTRA_POLICY_DIR`. There is no selection by the kind of change, no vector store and no
+  embedding model. `validate_policy_index()` runs in the lifespan and fails the *process* on a missing
+  file, a file without a rule, a heading without a parseable `policy_id`, or an id used twice. A `LIC-` id goes to the license specialist and **every** other
   id to the security specialist (`specialists.py`), so no rule can be left without a reviewer.
 - **Tracing** (`telemetry/tracing.py`): OTel spans exported over OTLP/HTTP to a self-hosted
   Langfuse. Read that module's docstring before touching it — it documents three traps (the run
@@ -118,19 +114,30 @@ intake -> classify (Haiku) -> retrieve_policy -> risk_score (Haiku)
   untrusted tree, so `_GIT_OPTIONS` turns off git-lfs and credential helpers. A workspace is a cache
   hit only with the `.git/gate-complete` marker, never because `.git` exists.
 
-### Two cost gates are the point of the design
+### Every rule is checked, and gets one result
 
-The demo arc (README "Demo script") exists to exercise them. Do not collapse them:
-1. **Risk gate** (`build.py::_route_after_risk`): sub-threshold changes never invoke a Sonnet
-   specialist.
-2. **Investigator gate** (`reconcile.py` rule 3): the Agent SDK sub-agent runs only when a
-   specialist set `needs_more_context` AND loop budget (`GATE_MAX_CYCLES`) remains.
+The owner decided that no review skips a rule, although it costs more per pull request. Do not bring a
+shortcut back: a skipped rule looks the same as a passed one.
+
+- `graph/results.py::rule_results` gives each rule `passed`, `warning`, `broken` or `undecided` with a
+  reason. It is pure Python, never a model. `passed` needs evidence: a `SpecialistCheck` that lists the
+  rule and has no `problem`. A new way in which a specialist can miss something must set `problem`.
+  Never read the results from `escalation`, whose first reason hides the later ones.
+- The gate approves by itself only when no rule is `broken` or `undecided` (`reconcile.py` rule 6). A
+  case that goes to a person must also leave a rule in one of these two, because a caller without a page
+  sees only the results.
+- The results stand in the state when the graph stops at the human gate, so such a caller reads them
+  there and never resumes.
+- The risk score and the classification are information. `GATE_RISK_THRESHOLD` only labels the score.
+
+One cost gate remains, `reconcile.py` rule 3: the Agent SDK sub-agent runs only when a specialist set
+`needs_more_context` AND loop budget (`GATE_MAX_CYCLES`) remains. Do not collapse it.
 
 ### reconcile is the routing brain — pure Python, no LLM
 
 `graph/nodes/reconcile.py` computes the next route from accumulated findings + loop budget via a
-first-match-wins rule ladder, writing `state.route` for the conditional edge to read (`verdict` also
-reads it: unset means that no specialist ran). After a `request_info` it always returns to the human
+first-match-wins rule ladder, writing `state.route` for the conditional edge to read, next to the
+result of every rule. After a `request_info` it always returns to the human
 gate, because `verdict` maps every action except approve to `rejected`. Routing
 decisions live here, not in an LLM. `loop_count` is incremented **only** by the `investigate`
 node so a checkpoint resume can't double-count.

@@ -6,8 +6,7 @@
   the bundled sample PRs.
 - **Prerequisites:** the server is running and reachable at <http://127.0.0.1:8000>. For a
   private GitHub pull request, your operator must have configured a read-only `GATE_GITHUB_TOKEN`.
-- **Time:** seconds for a low-risk change; up to a couple of minutes when specialists and an
-  investigation run. A live pull request adds time for the first clone of that repository.
+- **Time:** often under a minute; up to a couple of minutes when an investigation runs. A live pull request adds time for the first clone of that repository.
 
 Both sources run through the identical pipeline. Everything under **Read the result** applies
 either way.
@@ -54,7 +53,24 @@ in the background, so failures there appear as an **Escalation** panel rather th
 
 ## Read the result
 
-The detail page shows six panels, top to bottom. Each is empty (—) until the pipeline reaches it.
+The detail page shows seven panels, top to bottom. Each is empty (—) until the pipeline reaches it.
+
+### Rules
+
+One row for every rule the gate holds, with its result and the reason:
+
+| Result | Meaning |
+|---|---|
+| `passed` | A specialist checked the rule against the whole change and raised no concern, or only an `info` finding. |
+| `warning` | The worst finding on the rule is a `warn`. It does not stop the review, so read it. |
+| `broken` | A `block` finding says that the change breaks the rule. |
+| `undecided` | Nobody can say. The reason names why: part of the change was not seen, a specialist ran out of time or cited a rule it was not given, a question is still open, the specialists disagree, an investigation failed, or the static scan found a blocking match. |
+
+One `broken` or `undecided` rule is enough to send the review to a person. While the review runs, the
+panel says **Not final**, and a rule that no specialist has checked yet reads `undecided`.
+
+A changed file that the diff shows only as `Binary files ... differ`, such as an image, is seen by no
+model and does not make a rule `undecided`. Look at such files yourself.
 
 ### Classification
 
@@ -68,8 +84,7 @@ What kind of change this is, decided by a cheap model.
 
 - **Score** — 0–100.
 - **Level** — `low`, `medium`, or `high`. The level is computed from the score against configured
-  thresholds, not chosen by the model. `low` means the review short-circuits to an automatic
-  approval; specialists never run.
+  thresholds, not chosen by the model. It is information only: every rule is checked at any level.
 - **Model** — which model produced the score.
 - **Reasons** — the drivers behind the score. Read these first when a score surprises you.
 
@@ -129,8 +144,8 @@ Present only when the review was escalated. The reason is one of:
   could not be cloned. Retry later; if it repeats, it is an operator issue.
 
 The last two happen while the pull request is being fetched, before any model runs. A review that
-escalates for either reason has empty **Classification**, **Risk**, and **Findings** panels — that
-is expected, not a second failure.
+escalates for either reason has empty **Classification**, **Risk**, and **Findings** panels, and every
+rule reads `undecided` — that is expected, not a second failure.
 
 ### Verdict
 
