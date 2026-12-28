@@ -37,10 +37,6 @@ dependencies = [
     "langgraph-checkpoint-sqlite>=2.0",
     # Linear intake leg
     "langchain>=0.3",
-    # Direct import in intake/retrieval.py — langchain no longer pulls it in transitively.
-    # Retained after the Chroma removal: the heading split is still how policy files become
-    # citable chunks.
-    "langchain-text-splitters>=0.3",
     "langchain-anthropic>=0.3",
     # Policy index (data/policies/index.yaml)
     "pyyaml>=6.0",
@@ -141,7 +137,6 @@ module = [
     "claude_agent_sdk.*",
     "langgraph.*",
     "langchain_anthropic.*",
-    "langchain_text_splitters.*",
 ]
 ignore_missing_imports = true
 
