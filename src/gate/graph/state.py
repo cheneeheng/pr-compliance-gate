@@ -212,8 +212,17 @@ class InvestigationReport(BaseModel):
     # Distinguishes "ran and found nothing" from "never ran" — `static_analysis` defaulting to
     # `[]` cannot, and that distinction is exactly what a reviewer needs.
     semgrep_runs: int = 0
+    # Why no scan ended well, when none did. A failed one counts in `semgrep_runs` too.
+    scan_problem: str = ""
     # This investigation or an earlier one broke off or gave no answer, so its questions stay open.
     failed: bool = False
+
+    @property
+    def missing_scan(self) -> str:
+        """Why nothing was scanned, or an empty string when a scan ended well."""
+        return self.scan_problem or (
+            "" if self.semgrep_runs else "the investigation asked for none"
+        )
 
 
 class EscalationRecord(BaseModel):

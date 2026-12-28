@@ -101,7 +101,7 @@ that a model would have produced.
 | `Finding` | `specialist`, `severity`, `policy_id`, `description`, `confidence` (0.0–1.0), `needs_more_context` |
 | `SpecialistCheck` | `policy_ids` (the rules in its prompt), `problem` (why its silence on them proves nothing, empty when it does) |
 | `RuleResult` | `policy_id`, `result`, `reason` |
-| `InvestigationReport` | `summary`, `findings` (array of string), `files_examined`, `tool_calls_count`, `cost_estimate_usd`, `static_analysis` (array of `StaticFinding`), `semgrep_runs`, `failed` |
+| `InvestigationReport` | `summary`, `findings` (array of string), `files_examined`, `tool_calls_count`, `cost_estimate_usd`, `static_analysis` (array of `StaticFinding`), `semgrep_runs`, `scan_problem`, `failed` |
 | `StaticFinding` | `rule_id`, `severity`, `path`, `line`, `message` |
 | `EscalationRecord` | `reason`, `detail` |
 | `HumanDecision` | `action`, `note`, `decided_at` |
@@ -193,6 +193,9 @@ Plain application code gives each rule one result. The first match wins:
 A finding on a rule the gate does not hold gets no result. A scan match names a rule when its message
 starts with the id and a colon, as in `SEC-02: …`. The scan reads the whole repository, so its match can be
 in code the pull request did not touch, which is why the rule is `undecided` and not `broken`.
+
+After an investigation in which no scan ended well, every reason ends with `(no static scan ran: …)` and the
+cause. The result does not change, because the scanner is optional.
 
 A client that never sends a decision still finds every result in `rule_results` once `status` is
 `awaiting_human`.

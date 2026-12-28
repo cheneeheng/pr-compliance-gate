@@ -105,8 +105,33 @@ def test_two_specialists_with_different_severities_make_a_rule_undecided() -> No
     assert _results(_finding("warn"), other)["SEC-01"] == "warning"  # they agree
 
 
+@pytest.mark.parametrize(
+    ("report", "note"),
+    [
+        ({}, " (no static scan ran: the investigation asked for none)"),
+        (
+            {"semgrep_runs": 1, "scan_problem": "semgrep binary not available"},
+            " (no static scan ran: semgrep binary not available)",
+        ),
+        ({"semgrep_runs": 1}, ""),
+    ],
+)
+def test_the_reason_says_when_an_investigation_ran_no_scan(report: Any, note: str) -> None:
+    """The result stays: the scanner is optional. But nobody may take the scan for granted."""
+    results = _full(_finding("warn"), investigation=InvestigationReport(summary="s", **report))
+    assert [(r.result.value, r.reason) for r in results] == [
+        ("warning", f"a warn{note}"),
+        ("passed", f"the specialist that checked it raised no concern{note}"),
+        ("passed", f"the specialist that checked it raised no concern{note}"),
+    ]
+
+
+def test_a_review_without_an_investigation_says_nothing_about_a_scan() -> None:
+    assert not any("scan" in r.reason for r in _full())
+
+
 def test_a_failed_investigation_makes_every_rule_undecided() -> None:
-    results = _full(investigation=InvestigationReport(summary="boom", failed=True))
+    results = _full(investigation=InvestigationReport(summary="boom", failed=True, semgrep_runs=1))
     assert {(r.result.value, r.reason) for r in results} == {
         # Not that the rule's own question is open: most of these rules never had one.
         (

@@ -133,6 +133,25 @@ async def test_a_failed_run_still_spends_a_run_and_a_tool_call(
     assert tracker.semgrep_runs == 1 and tracker.tool_calls == 1
 
 
+@pytest.mark.parametrize(
+    ("answers", "problem"),
+    [
+        (["timed out after 60s"], "timed out after 60s"),
+        (["timed out after 60s", "exit 2: boom"], "exit 2: boom"),
+        ([None, "exit 2: boom"], ""),  # one scan ran
+        (["exit 2: boom", None], ""),
+    ],
+)
+async def test_the_harness_keeps_why_no_scan_ran(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch, answers: list[str | None], problem: str
+) -> None:
+    tracker = _tracker()
+    for answer in answers:
+        _stub_scan(monkeypatch, [], reason=answer)
+        await _tool(workspace, tracker)({"path": "."})
+    assert tracker.scan_problem == problem
+
+
 async def test_findings_beyond_the_result_cap_are_dropped_with_a_count(
     workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

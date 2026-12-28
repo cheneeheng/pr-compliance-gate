@@ -199,6 +199,39 @@ async def test_a_failed_investigation_stays_open_after_a_later_good_one(pipeline
     assert values["waits"] and _of(values, "undecided") == _ALL
 
 
+_FAILED = {"semgrep_runs": 1, "scan_problem": "timed out"}
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "said"),
+    [
+        ({"semgrep_runs": 1}, _FAILED, None),
+        (_FAILED, {"semgrep_runs": 1}, None),
+        ({"semgrep_runs": 1}, {}, None),
+        (_FAILED, {}, "timed out"),
+        ({}, _FAILED, "timed out"),
+        ({}, {}, "the investigation asked for none"),
+    ],
+)
+async def test_a_scan_in_any_round_counts(
+    pipeline: Any, monkeypatch: pytest.MonkeyPatch, first: Any, second: Any, said: str | None
+) -> None:
+    """A later round looks at the same tree."""
+    pipeline.findings = lambda name, rounds: (
+        [pipeline.finding(needs_more_context=True)] if name == "security" and rounds < 2 else []
+    )
+    reports = [InvestigationReport(summary="s", **r) for r in (first, second)]
+
+    async def _round(_state: object, _settings: object) -> InvestigationReport:
+        pipeline.rounds += 1
+        return reports[pipeline.rounds - 1]
+
+    monkeypatch.setattr("gate.graph.nodes.investigate.run_investigation", _round)
+    values = await pipeline.run()
+    note = f" (no static scan ran: {said})" if said else "no concern"
+    assert all(r.reason.endswith(note) for r in values["rule_results"])
+
+
 async def test_a_block_level_scan_match_outlives_a_later_round_without_a_scan(
     pipeline: Any,
 ) -> None:

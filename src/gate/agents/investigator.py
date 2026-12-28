@@ -80,6 +80,7 @@ class _Tracker:
     tool_calls: int = 0
     files_examined: list[str] = field(default_factory=list)
     semgrep_runs: int = 0
+    scan_problem: str = ""  # as in the report
     static_findings: list[StaticFinding] = field(default_factory=list)
     # The investigation span's context, captured before the loop starts. Tool closures run inside
     # the SDK's own tasks, which ambient OTel context does not follow, so it is passed explicitly.
@@ -273,8 +274,10 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             # A failed run still counts. Otherwise a broken scanner is free to retry, and the
             # agent — told the tool is available — burns its turn budget on it instead of
             # falling back to read_file.
+            scanned = tracker.semgrep_runs > 0 and not tracker.scan_problem
             tracker.semgrep_runs += 1
             findings, reason = await run_semgrep(path, root, settings)
+            tracker.scan_problem = "" if scanned else reason or ""
             # Rule-hit count on the span; the span's own timing supplies the duration.
             span.set_attribute("gate.semgrep.rule_hits", len(findings))
             if reason is not None:
@@ -506,6 +509,7 @@ async def _run_investigation(
             cost_estimate_usd=cost,
             static_analysis=tracker.static_findings,
             semgrep_runs=tracker.semgrep_runs,
+            scan_problem=tracker.scan_problem,
         )
 
     # Final structured-output turn: the loop gathered evidence; this distils it into the report.
@@ -523,6 +527,7 @@ async def _run_investigation(
             cost_estimate_usd=cost,
             static_analysis=tracker.static_findings,
             semgrep_runs=tracker.semgrep_runs,
+            scan_problem=tracker.scan_problem,
         )
 
     summary = answer.summary or "investigation inconclusive: no answer produced"
@@ -539,4 +544,5 @@ async def _run_investigation(
         cost_estimate_usd=cost,
         static_analysis=tracker.static_findings,
         semgrep_runs=tracker.semgrep_runs,
+        scan_problem=tracker.scan_problem,
     )
