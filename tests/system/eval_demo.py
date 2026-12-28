@@ -59,14 +59,14 @@ def _decide(client: TestClient, tid: str, action: str, note: str = "") -> None:
 
 
 def test_001_auto_approved() -> None:
-    with TestClient(create_app()) as client:
+    with TestClient(create_app(), base_url="http://127.0.0.1:8000") as client:
         tid = _start(client, "001_docs_typo")
         state = _wait(client, tid, {"done"})
         assert state["verdict"]["outcome"] == "auto_approved"
 
 
 def test_002_reject() -> None:
-    with TestClient(create_app()) as client:
+    with TestClient(create_app(), base_url="http://127.0.0.1:8000") as client:
         tid = _start(client, "002_new_dependency")
         _wait(client, tid, {"awaiting_human"})
         _decide(client, tid, "reject")
@@ -75,7 +75,7 @@ def test_002_reject() -> None:
 
 
 def test_003_request_info_then_approve() -> None:
-    with TestClient(create_app()) as client:
+    with TestClient(create_app(), base_url="http://127.0.0.1:8000") as client:
         tid = _start(client, "003_auth_change")
         gated = _wait(client, tid, {"awaiting_human"})
         cycles = gated.get("loop_count", 0)
@@ -109,7 +109,7 @@ def test_a_full_run_is_traced_end_to_end(monkeypatch: pytest.MonkeyPatch) -> Non
     provider.add_span_processor(SimpleSpanProcessor(memory))
     monkeypatch.setattr(tracing_mod, "_provider", provider)
 
-    with TestClient(create_app()) as client:
+    with TestClient(create_app(), base_url="http://127.0.0.1:8000") as client:
         tid = _start(client, "001_docs_typo")
         _wait(client, tid, {"done"})
     provider.force_flush()
@@ -128,7 +128,7 @@ def test_004_a_live_github_pull_request() -> None:
         pytest.skip("GATE_GITHUB_TOKEN is not set")
 
     url = os.environ.get("GATE_EVAL_PR_URL", "https://github.com/psf/requests/pull/6710")
-    with TestClient(create_app()) as client:
+    with TestClient(create_app(), base_url="http://127.0.0.1:8000") as client:
         response = client.post("/api/reviews", json={"pr_url": url})
         assert response.status_code == 200, response.text
         tid = response.json()["thread_id"]

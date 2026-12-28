@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from gate.api.app import create_app
@@ -56,7 +57,9 @@ class _FakeGraph:
 @contextmanager
 def _client_with(graph: _FakeGraph) -> Iterator[TestClient]:
     app = create_app()
-    with TestClient(app) as client:  # lifespan builds a real graph, then we swap ours in
+    with TestClient(
+        app, base_url="http://127.0.0.1:8000"
+    ) as client:  # lifespan builds a real graph, then we swap ours in
         app.state.graph = graph
         yield client
 
@@ -173,3 +176,43 @@ def test_a_recorded_run_failure_reads_as_failed_in_both_views() -> None:
 
     assert detail["status"] == "failed" and detail["error"] == "no API key"
     assert rows[0]["status"] == "failed"
+
+
+# ---- who may call: the API has no login, so the host name and the origin are the guard -----------
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1:8000", "localhost:8000", "localhost"])
+def test_the_api_answers_to_its_local_names(host: str) -> None:
+    with _client_with(_FakeGraph(_Snapshot({}))) as client:
+        assert client.get("/api/reviews", headers={"host": host}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "host", ["rebind.evil.example:8000", "localhost.evil.example", "testserver"]
+)
+def test_a_page_that_points_its_own_name_at_this_machine_gets_nothing(host: str) -> None:
+    """DNS rebinding: the browser then treats the API as the page's own origin."""
+    with _client_with(_FakeGraph(_Snapshot({}))) as client:
+        response = client.get("/api/reviews", headers={"host": host})
+    assert response.status_code == 400
+    assert response.headers["X-Correlation-ID"]  # a refusal is traceable like any other response
+
+
+@pytest.mark.parametrize("origin", ["https://evil.example", "http://127.0.0.1:3000", "null"])
+def test_a_post_from_another_origin_is_refused(origin: str) -> None:
+    graph = _FakeGraph(_Snapshot({}))
+    with _client_with(graph) as client:
+        response = client.post(
+            "/api/reviews", json={"pr_id": "001_docs_typo"}, headers={"origin": origin}
+        )
+        reviews = client.get("/api/reviews").json()
+    assert response.status_code == 403
+    assert "origin" in response.json()["error"]
+    assert reviews == [] and graph.started == []
+
+
+@pytest.mark.parametrize("headers", [{}, {"origin": "http://127.0.0.1:8000"}])
+def test_a_post_from_the_ui_or_from_curl_is_served(headers: dict[str, str]) -> None:
+    with _client_with(_FakeGraph(_Snapshot({}))) as client:
+        response = client.post("/api/reviews", json={"pr_id": "001_docs_typo"}, headers=headers)
+    assert response.status_code == 200

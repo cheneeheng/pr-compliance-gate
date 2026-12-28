@@ -16,7 +16,11 @@ Base URL: `http://127.0.0.1:8000`. No authentication, no CORS, same-origin UI.
 | `GET` | `/api/reviews/{thread_id}/pending` | The packet awaiting a human decision. | `200` packet, or `204` if nothing is pending | `404` unknown thread |
 | `POST` | `/api/reviews/{thread_id}/decision` | Submit a decision. Body: `{"action": "approve", "note": ""}`. | `200 {"status": "resumed"}` | `404` unknown thread; `409` no pending decision |
 
-Error responses are `{"error": "<message>"}`. Request bodies reject unknown fields.
+The server answers only when it is addressed as `127.0.0.1` or `localhost`. Any other host name gets
+`400` with the plain text `Invalid host header`. A `POST` whose `Origin` header names another site
+gets `403`. A client that sends no `Origin`, such as `curl`, is served.
+
+Other error responses are `{"error": "<message>"}`. Request bodies reject unknown fields.
 
 Every request accepts and echoes an `X-Correlation-ID` header; one is generated if absent.
 
@@ -162,6 +166,13 @@ request's shallow clone under `data/workspaces/<head_sha>/`. The root is injecte
 adapter, never derived from `pr_id`. Relative traversal (`..`) and absolute paths are rejected.
 There is no write, network, or shell access — `run_semgrep` uses a committed local ruleset, never
 `--config auto`, so the scan stays offline and reproducible.
+
+`grep_repo` skips `.git` and links, and reads at most 1 MB per file and 50 MB per search. When it
+stops at one of those limits, its answer starts with a line that says the search is incomplete.
+
+The Claude Code CLI that runs the sub-agent starts isolated: no built-in tools, none of your own
+Claude Code settings, hooks, plugins or MCP servers, and no `CLAUDE.md` or `.claude/` from the pull
+request. An organization's managed Claude Code settings on the machine still apply.
 
 Turn, tool-call, per-file byte, and semgrep run/result budgets are enforced by the harness, and the
 harness — not the model — reports the tool-call count, semgrep run count, cost estimate, static

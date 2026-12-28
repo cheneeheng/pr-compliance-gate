@@ -147,10 +147,19 @@ Key invariants:
   the PR's workspace — a fixture's `repo/` snapshot or a live PR's clone, injected as
   `state.workspace_path`, **never derived from `pr_id`**. `resolve_in_sandbox` blocks `..`
   traversal and absolute-path escapes and is pure/module-level so it's unit-testable without the
-  SDK.
+  SDK. `grep_repo` walks the tree instead of taking a path, so it has its own guard: `_own_files`
+  skips `.git` and every link. Anything new that walks the workspace goes through it.
+- **Nothing but those four tools**: `ClaudeAgentOptions` sets `tools=[]`, `setting_sources=[]`,
+  `strict_mcp_config=True`, `cwd=<workspace>` and `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`.
+  `allowed_tools` alone only pre-approves. Never set `cwd` without `setting_sources=[]`: the CLI
+  would then run the hooks in the pull request's own `.claude/`. The attachments switch is there
+  because the CLI expands `@path` in a prompt into the file's content without any tool.
 - `run_semgrep` (`agents/tools/semgrep.py`) uses the committed `rules/` ruleset resolved through
   `paths.py` to an **absolute** path. Never `--config auto`: it fetches rules over the network at
-  run time, breaking the no-network sandbox and making results non-deterministic. A *failed* run
+  run time, breaking the no-network sandbox and making results non-deterministic. The pull request
+  must not silence it: `--disable-nosem`, plus a random ignore-file name because semgrep cannot
+  switch `.semgrepignore` off. `test_semgrep_suppressions.py` proves both against the real semgrep;
+  rerun it when the pin moves, since `--x-semgrepignore-filename` is experimental. A *failed* run
   still increments `semgrep_runs` and still spends a tool call — otherwise a broken scanner is
   free to retry until the turn budget dies.
 - **Hard budgets** on turns / tool calls / per-file bytes (`GATE_INVESTIGATOR_*`).
@@ -193,7 +202,10 @@ this survives process restarts.
   `repo/` snapshot. Changed-file paths are parsed from `diff --git` headers. Malformed fixtures
   fail loud with `FixtureError` (422), never a silently empty review.
 - **No CORS / no auth**: the FastAPI app serves the UI (`static/index.html`) same-origin. This is
-  deliberate for the single-user demo — do not add CORS middleware.
+  deliberate for the single-user demo — do not add CORS middleware. In place of a login,
+  `create_app` accepts only the host names `127.0.0.1` and `localhost` and refuses a non-GET request
+  with a foreign `Origin`. A `TestClient` therefore needs `base_url="http://127.0.0.1:8000"`; do not
+  add `testserver` to the allowed hosts.
 - Checkpointed sub-values may deserialize as **either dicts or Pydantic instances** — code that
   reads `snapshot.values` (e.g. `list_reviews`) must handle both.
 - **Checkpoint versioning**: `GATE_STATE_VERSION` is stamped into `checkpoints.db` and checked in

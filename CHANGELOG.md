@@ -43,6 +43,25 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - git-lfs no longer runs on a pull request's tree, where a committed `.lfsconfig` could make the
   gate's machine send requests to a host of the author's choice.
 - The GitHub token is no longer handed to an unpinned npm package.
+- The investigator gets only its four own tools. Before, the Claude Code CLI behind the Agent SDK
+  also offered every built-in tool, loaded the operator's settings, hooks, plugins and MCP servers,
+  and replaced `@path` in the prompt, which lists the pull request's file names, with the content
+  of that file. All of it is off now, and the CLI runs in the pull request's copy without loading a
+  `CLAUDE.md` or `.claude/` that the copy brings.
+- `grep_repo` no longer follows a link out of the pull request's copy, which could return lines of
+  the server's own `.env`. It also skips `.git`, reads at most 1 MB per file and 50 MB per search,
+  says so when it stopped short, keeps its answer within `GATE_INVESTIGATOR_MAX_FILE_CHARS`, and no
+  longer blocks the server while it runs.
+- `list_dir` and `run_semgrep` answers are cut at `GATE_INVESTIGATOR_MAX_FILE_CHARS` too, so no
+  tool call can flood the investigator's context.
+- The semgrep scan ignores `nosemgrep` comments and a `.semgrepignore` that the pull request
+  brings. Either one turned a scan with findings into a clean one.
+- The API answers only to the host names `127.0.0.1` and `localhost`, with `400` for any other, and
+  refuses a request that changes something and comes from another origin with `403`. Before, a web
+  page could point its own name at the local server, read stored diffs and approve a review.
+- The trace backend's ports 3000 and 9090 are bound to `127.0.0.1`. They were open to the whole
+  network with the login that `docker-compose.langfuse.yml` commits. Run
+  `docker compose -f docker-compose.langfuse.yml up -d` again to apply it to a running stack.
 
 ### Removed
 
