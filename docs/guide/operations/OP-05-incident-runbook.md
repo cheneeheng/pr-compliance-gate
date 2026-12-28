@@ -13,7 +13,7 @@ exception, and it is always accompanied by a `graph_run_error` log line.
 
 ## Every review fails immediately
 
-**Detection:** reviews turn `failed`; the log shows `graph_run_error` with an
+**Detection:** starting a review gives `ANTHROPIC_API_KEY is not set`, or reviews turn `failed` and the log shows `graph_run_error` with an
 authentication or credit message shortly after each start.
 
 **Diagnosis:**

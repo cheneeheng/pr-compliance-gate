@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,6 +26,17 @@ def _fresh(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     get_settings.cache_clear()
 
 
+class _WaitingGraph:
+    """A stored review that waits for a person."""
+
+    async def aget_state(self, _config: Any) -> Any:
+        task = SimpleNamespace(interrupts=("ask",))
+        return SimpleNamespace(values={"pr_id": "p"}, tasks=(task,))
+
+    async def ainvoke(self, _arg: Any, _config: Any) -> dict[str, Any]:
+        return {}
+
+
 def _page() -> TestClient:
     return TestClient(create_app(), base_url="http://127.0.0.1:8000")
 
@@ -37,7 +50,26 @@ def test_a_missing_key_is_named_at_the_start_with_what_to_do(
         assert page.get("/").status_code == 200  # a stored review can still be read and decided
     out = capsys.readouterr().out
     assert "api_key_missing" in out
-    assert "Set ANTHROPIC_API_KEY" in out and "restart" in out
+    assert "ANTHROPIC_API_KEY is not set. Set it in" in out and "restart the server" in out
+
+
+def test_without_a_key_the_page_refuses_what_needs_one_and_says_what_to_do(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    with _page() as page:
+        refused = [page.post("/api/reviews", json={"pr_id": "001_docs_typo"})]
+        assert page.get("/api/reviews").json() == []
+
+        # A second look by the models would fail, and a failed review cannot be decided any more.
+        page.app.state.graph = _WaitingGraph()  # type: ignore[attr-defined]
+        url = "/api/reviews/t/decision"
+        refused.append(page.post(url, json={"action": "request_info"}))
+        assert page.post(url, json={"action": "approve"}).status_code == 200
+    for response in refused:
+        assert response.status_code == 503
+        error = response.json()["error"]
+        assert "ANTHROPIC_API_KEY is not set" in error and "restart the server" in error
 
 
 def test_a_key_that_is_set_is_not_mentioned(capsys: pytest.CaptureFixture[str]) -> None:

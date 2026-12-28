@@ -10,11 +10,11 @@ Base URL: `http://127.0.0.1:8000`. No authentication, no CORS, same-origin UI.
 |---|---|---|---|---|
 | `GET` | `/` | Serve the UI. | `200` HTML | — |
 | `GET` | `/api/prs` | List available sample PRs. Malformed fixtures are omitted. | `200` array of `{pr_id, title, files_changed_count}` | — |
-| `POST` | `/api/reviews` | Start a review. Body: exactly one of `{"pr_id": "003_auth_change"}` or `{"pr_url": "https://github.com/owner/repo/pull/123"}`. | `200 {"thread_id": "…"}` | `422` malformed/unknown fixture, bad URL, or both/neither field; `403` GitHub rejected the token or it lacks scope; `404` repo or PR not found, or private and not readable with this token; `503` GitHub is rate limiting or could not be reached |
+| `POST` | `/api/reviews` | Start a review. Body: exactly one of `{"pr_id": "003_auth_change"}` or `{"pr_url": "https://github.com/owner/repo/pull/123"}`. | `200 {"thread_id": "…"}` | `422` malformed/unknown fixture, bad URL, or both/neither field; `403` GitHub rejected the token or it lacks scope; `404` repo or PR not found, or private and not readable with this token; `503` GitHub is rate limiting or could not be reached, or `ANTHROPIC_API_KEY` is not set |
 | `GET` | `/api/reviews` | List reviews known to this process. | `200` array of `{thread_id, pr_id, source, status, risk_level}` | — |
 | `GET` | `/api/reviews/{thread_id}` | Full review state plus `status` and `langfuse_ui_base`. | `200` object | `404` unknown thread |
 | `GET` | `/api/reviews/{thread_id}/pending` | The packet awaiting a human decision. | `200` packet, or `204` if nothing is pending | `404` unknown thread |
-| `POST` | `/api/reviews/{thread_id}/decision` | Submit a decision. Body: `{"action": "approve", "note": ""}`. | `200 {"status": "resumed"}` | `404` unknown thread; `409` no pending decision |
+| `POST` | `/api/reviews/{thread_id}/decision` | Submit a decision. Body: `{"action": "approve", "note": ""}`. | `200 {"status": "resumed"}` | `404` unknown thread; `409` no pending decision; `503` `request_info` without `ANTHROPIC_API_KEY` |
 
 The server answers only when it is addressed as `127.0.0.1` or `localhost`. Any other host name gets
 `400` with the plain text `Invalid host header`. A `POST` whose `Origin` header names another site

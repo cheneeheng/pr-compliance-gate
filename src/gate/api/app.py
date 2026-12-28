@@ -25,6 +25,7 @@ from gate.errors import (
     FixtureError,
     GateError,
     InvalidPRRefError,
+    MissingKeyError,
     NoPendingDecisionError,
     ReviewNotFoundError,
     SourceForbiddenError,
@@ -48,6 +49,7 @@ _STATUS_FOR_ERROR: dict[type[GateError], int] = {
     SourceNotFoundError: 404,
     NoPendingDecisionError: 409,
     SourceUnavailableError: 503,
+    MissingKeyError: 503,
 }
 
 
@@ -61,11 +63,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     check_state_version(settings.gate_db_path, settings.gate_state_version)
     if not settings.anthropic_api_key:
         # Not refused: stored reviews can be read and decided without a key.
-        log.warning(
-            "api_key_missing",
-            fix="No review can run. Set ANTHROPIC_API_KEY in the environment or in a .env file in "
-            "the folder the server starts in, then restart it.",
-        )
+        log.warning("api_key_missing", fix=str(MissingKeyError(", then restart the server")))
     evict_lru(settings)  # a clone cache left oversized by a crashed run is trimmed on start
     # Session-scoped registry of created reviews (thread_id -> pr_id). Checkpoints persist on
     # disk; this ordered map just backs the list view.

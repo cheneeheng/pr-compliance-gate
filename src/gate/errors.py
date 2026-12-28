@@ -35,6 +35,16 @@ class SourceUnavailableError(GateError):
     """GitHub could not be reached, is rate limiting, or failed to answer. HTTP 503."""
 
 
+class MissingKeyError(GateError):
+    """No key for the Anthropic API is set. HTTP 503."""
+
+    def __init__(self, then: str = "") -> None:
+        super().__init__(
+            "ANTHROPIC_API_KEY is not set. Set it in the environment or in a .env file in the "
+            f"working folder{then}"
+        )
+
+
 class IncompleteAnswerError(GateError):
     """A model stopped before its answer was complete. A specialist's rules become undecided."""
 

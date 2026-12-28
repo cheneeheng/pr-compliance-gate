@@ -15,7 +15,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
 
 from gate.config import get_settings
-from gate.errors import NoPendingDecisionError, ReviewNotFoundError
+from gate.errors import MissingKeyError, NoPendingDecisionError, ReviewNotFoundError
 from gate.graph.state import DecisionAction, PRRef
 from gate.intake.loader import list_prs
 from gate.intake.sources import seeded_state, select_source
@@ -80,6 +80,11 @@ def _derive_status(values: dict[str, Any], snapshot: Any, error: str | None) -> 
     return "running"
 
 
+def _require_key() -> None:
+    if not get_settings().anthropic_api_key:
+        raise MissingKeyError(", then restart the server")
+
+
 def _spawn(
     request: Request,
     invoke: Callable[[str | None], Awaitable[Any]],
@@ -133,6 +138,7 @@ async def start_review(body: StartReview, request: Request) -> dict[str, str]:
     *before* a thread exists. Everything retryable (pagination, diff fetch, clone, the graph run)
     happens after, where failures are escalations because a thread already exists to carry them.
     """
+    _require_key()
     source, ref_input = select_source(body.pr_id, body.pr_url)
     ref = await source.resolve(ref_input)
     # The display and lookup key: a fixture directory name, or `{owner}/{repo}#{number}` for a
@@ -242,6 +248,8 @@ async def submit_decision(thread_id: str, body: DecisionBody, request: Request) 
         raise ReviewNotFoundError(f"no review for thread {thread_id}")
     if not _pending_interrupts(snapshot):
         raise NoPendingDecisionError("no pending decision")  # 409; double-submits land here too
+    if body.action == DecisionAction.request_info:
+        _require_key()  # the run would fail, and a failed review can no longer be decided
     # Spelled as an if/else rather than two ternaries on purpose: `coverage.py` records no arc for
     # a conditional expression, so both halves of a ternary count as covered the moment the line
     # runs once. As branches, an untested half fails `fail_under = 100` loudly.

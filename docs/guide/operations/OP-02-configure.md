@@ -14,7 +14,7 @@ Check a setting actually took effect by observing behaviour, not by trusting the
 
 | Var | Default | Purpose |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | *(empty)* | Required for any real run. Unset, the server starts with the warning `api_key_missing`, and every review fails. Never commit it. |
+| `ANTHROPIC_API_KEY` | *(empty)* | Required for any real run. Unset, the server starts with the warning `api_key_missing` and refuses to start a review. Stored reviews can still be read, approved and rejected. Never commit it. |
 
 ## Storage
 

@@ -115,7 +115,7 @@ specialist, at any risk level.
 | Event | Level | Meaning | Healthy? |
 |---|---|---|---|
 | `app_started` | info | Startup complete; the checkpoint path is in the `db` field. | Once per start. |
-| `api_key_missing` | warning | `ANTHROPIC_API_KEY` is empty, so every review will fail. | Never. |
+| `api_key_missing` | warning | `ANTHROPIC_API_KEY` is empty, so no review can start. | Never. |
 | `app_stopped` | info | Clean shutdown. | Only when you stopped it. |
 | `verdict` | info | A review terminated, with `outcome`. | Expected; one per finished review. |
 | `human_decided` | info | Someone submitted a decision, with `action`. | Expected. |

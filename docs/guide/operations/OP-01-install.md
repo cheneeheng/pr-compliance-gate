@@ -81,7 +81,8 @@ directory), then follow step 4 with every `uv run` prefix dropped.
    ANTHROPIC_API_KEY=sk-ant-...
    ```
 
-   Without it the server starts, logs the warning `api_key_missing`, and every review fails.
+   Without it the server starts, logs the warning `api_key_missing`, and refuses to
+   start a review.
 
    > **Warning:** `.env` holds a live credential. It must never be committed. Review every other
    > setting in [`OP-02-configure.md`](OP-02-configure.md) before a real run — in particular, confirm

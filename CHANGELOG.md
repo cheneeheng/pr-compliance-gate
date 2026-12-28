@@ -51,7 +51,8 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
   `.env.example` has the address and goes on tracing.
 - **Breaking: a setting outside its range stops the start**, with the name of the setting. The ranges are in
   `docs/guide/operations/OP-02-configure.md`.
-- The server names a missing `ANTHROPIC_API_KEY` when it starts, with the warning `api_key_missing`.
+- The server names a missing `ANTHROPIC_API_KEY` when it starts, with the warning `api_key_missing`. Without
+  it the page refuses to start a review or a new investigation, with `503` and what to do.
 - A predefined rule file that holds no rule stops the start.
 - A model may write 16,000 tokens per call instead of 2,048, or 1,024 for classification and risk score,
   because its thinking counts against that limit. The default of `GATE_SPECIALIST_TIMEOUT_S` is 450
