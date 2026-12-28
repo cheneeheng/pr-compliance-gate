@@ -163,6 +163,9 @@ adapter, never derived from `pr_id`. Relative traversal (`..`) and absolute path
 There is no write, network, or shell access — `run_semgrep` uses a committed local ruleset, never
 `--config auto`, so the scan stays offline and reproducible.
 
+`grep_repo` skips `.git` and links, and reads at most 1 MB per file and 50 MB per search. When it
+stops at one of those limits, its answer starts with a line that says the search is incomplete.
+
 The Claude Code CLI that runs the sub-agent starts isolated: no built-in tools, none of your own
 Claude Code settings, hooks, plugins or MCP servers, and no `CLAUDE.md` or `.claude/` from the pull
 request. An organization's managed Claude Code settings on the machine still apply.

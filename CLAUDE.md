@@ -139,7 +139,8 @@ Key invariants:
   the PR's workspace — a fixture's `repo/` snapshot or a live PR's clone, injected as
   `state.workspace_path`, **never derived from `pr_id`**. `resolve_in_sandbox` blocks `..`
   traversal and absolute-path escapes and is pure/module-level so it's unit-testable without the
-  SDK.
+  SDK. `grep_repo` walks the tree instead of taking a path, so it has its own guard: `_own_files`
+  skips `.git` and every link. Anything new that walks the workspace goes through it.
 - **Nothing but those four tools**: `ClaudeAgentOptions` sets `tools=[]`, `setting_sources=[]`,
   `strict_mcp_config=True`, `cwd=<workspace>` and `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`.
   `allowed_tools` alone only pre-approves. Never set `cwd` without `setting_sources=[]`: the CLI
