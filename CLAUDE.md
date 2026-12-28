@@ -194,7 +194,10 @@ this survives process restarts.
   `repo/` snapshot. Changed-file paths are parsed from `diff --git` headers. Malformed fixtures
   fail loud with `FixtureError` (422), never a silently empty review.
 - **No CORS / no auth**: the FastAPI app serves the UI (`static/index.html`) same-origin. This is
-  deliberate for the single-user demo — do not add CORS middleware.
+  deliberate for the single-user demo — do not add CORS middleware. In place of a login,
+  `create_app` accepts only the host names `127.0.0.1` and `localhost` and refuses a non-GET request
+  with a foreign `Origin`. A `TestClient` therefore needs `base_url="http://127.0.0.1:8000"`; do not
+  add `testserver` to the allowed hosts.
 - Checkpointed sub-values may deserialize as **either dicts or Pydantic instances** — code that
   reads `snapshot.values` (e.g. `list_reviews`) must handle both.
 - **Checkpoint versioning**: `GATE_STATE_VERSION` is stamped into `checkpoints.db` and checked in

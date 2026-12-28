@@ -9,6 +9,8 @@ Stand up the service on a single machine and verify it is healthy.
 One process serves everything:
 
 - **FastAPI app** (`gate.api.app:app`) — serves the JSON API *and* the UI from the same origin.
+  It answers only to the host names `127.0.0.1` and `localhost`, so starting it with
+  `--host 0.0.0.0` does not make it usable under another name.
   There is no CORS middleware and no authentication; both are deliberate for a single-user local
   demo. Do not expose this port to a network you do not control.
 - **LangGraph state machine** — the review pipeline. Runs as a background task per review inside

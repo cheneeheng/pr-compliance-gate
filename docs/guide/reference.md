@@ -16,7 +16,11 @@ Base URL: `http://127.0.0.1:8000`. No authentication, no CORS, same-origin UI.
 | `GET` | `/api/reviews/{thread_id}/pending` | The packet awaiting a human decision. | `200` packet, or `204` if nothing is pending | `404` unknown thread |
 | `POST` | `/api/reviews/{thread_id}/decision` | Submit a decision. Body: `{"action": "approve", "note": ""}`. | `200 {"status": "resumed"}` | `404` unknown thread; `409` no pending decision |
 
-Error responses are `{"error": "<message>"}`. Request bodies reject unknown fields.
+The server answers only when it is addressed as `127.0.0.1` or `localhost`. Any other host name gets
+`400` with the plain text `Invalid host header`. A `POST` whose `Origin` header names another site
+gets `403`. A client that sends no `Origin`, such as `curl`, is served.
+
+Other error responses are `{"error": "<message>"}`. Request bodies reject unknown fields.
 
 Every request accepts and echoes an `X-Correlation-ID` header; one is generated if absent.
 

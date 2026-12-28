@@ -78,7 +78,9 @@ def _client_with(
     graph: _FakeGraph, registration: Registration | None = None
 ) -> Iterator[TestClient]:
     app = create_app()
-    with TestClient(app) as client:  # run lifespan once (sets a real graph), then override it
+    with TestClient(
+        app, base_url="http://127.0.0.1:8000"
+    ) as client:  # run lifespan once (sets a real graph), then override it
         app.state.graph = graph
         if registration is not None:
             app.state.reviews["abc"] = registration

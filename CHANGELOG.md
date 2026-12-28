@@ -27,6 +27,9 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
   tool call can flood the investigator's context.
 - The semgrep scan ignores `nosemgrep` comments and a `.semgrepignore` that the pull request
   brings. Either one turned a scan with findings into a clean one.
+- The API answers only to the host names `127.0.0.1` and `localhost`, with `400` for any other, and
+  refuses a request that changes something and comes from another origin with `403`. Before, a web
+  page could point its own name at the local server, read stored diffs and approve a review.
 
 ### Removed
 
