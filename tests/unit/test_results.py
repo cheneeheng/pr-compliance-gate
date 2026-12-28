@@ -106,8 +106,14 @@ def test_two_specialists_with_different_severities_make_a_rule_undecided() -> No
 
 
 def test_a_failed_investigation_makes_every_rule_undecided() -> None:
-    results = _results(investigation=InvestigationReport(summary="boom", failed=True))
-    assert set(results.values()) == {"undecided"}
+    results = _full(investigation=InvestigationReport(summary="boom", failed=True))
+    assert {(r.result.value, r.reason) for r in results} == {
+        # Not that the rule's own question is open: most of these rules never had one.
+        (
+            "undecided",
+            "an earlier investigation failed, and what it left open may be about this rule",
+        )
+    }
 
 
 @pytest.mark.parametrize(

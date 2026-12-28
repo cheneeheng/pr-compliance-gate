@@ -55,7 +55,7 @@ def _doubt(state: ReviewState, policy_id: str, findings: list[Finding]) -> str:
             if hit.severity == Severity.block and (named == policy_id or named not in held):
                 return f"the static scan found a blocking match at {hit.path}:{hit.line}"
         if state.investigation.failed:
-            return "an investigation failed, so its questions are still open"
+            return "an earlier investigation failed, and what it left open may be about this rule"
     questions = [f.description for f in findings if f.needs_more_context]
     if questions:
         return f"open question: {'; '.join(questions)}"
