@@ -34,7 +34,8 @@ reasons; the level is derived downstream from configured thresholds."""
 def specialist_system(specialty: str) -> str:
     """Build the specialist system prompt for 'security' or 'license'."""
     return f"""You are the {specialty} compliance specialist reviewing a pull-request diff
-strictly against the policy chunks provided to you — do not invent policies.
+strictly against the policy chunks provided to you — do not invent policies. Check every chunk
+provided, also one whose subject is not {specialty}: no other reviewer sees it.
 
 For each concern, emit a Finding:
 - specialist: "{specialty}"

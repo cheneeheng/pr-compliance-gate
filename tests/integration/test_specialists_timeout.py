@@ -161,6 +161,29 @@ async def test_the_security_specialist_also_owns_data_handling_policy(
     assert "DATA-03" in captured["user"] and "LIC-02" not in captured["user"]
 
 
+@pytest.mark.parametrize("policy_id", ["PRIV-01", "SOC2-01", "GDPR-ART-05", "LICENSE-01"])
+async def test_a_rule_with_any_other_id_goes_to_the_security_specialist_only(
+    monkeypatch: pytest.MonkeyPatch, policy_id: str
+) -> None:
+    """A rule that no specialist sees is dropped in silence, and its change can be approved."""
+    prompts: list[str] = []
+
+    async def _capture(_model: object, _schema: object, _system: str, user: str) -> Any:
+        prompts.append(user)
+        return specialists._FindingList()
+
+    monkeypatch.setattr(specialists, "specialist_model", lambda s=None: object())
+    monkeypatch.setattr(specialists, "structured_call", _capture)
+
+    state = ReviewState(pr_id="t", diff="x", policy_context=[_chunk(policy_id), _chunk("LIC-90")])
+    await specialists.security_specialist(state)
+    await specialists.license_specialist(state)
+
+    security, license_ = prompts
+    assert f"[{policy_id}]" in security and "[LIC-90]" not in security
+    assert "[LIC-90]" in license_ and f"[{policy_id}]" not in license_
+
+
 async def test_a_specialist_with_no_matching_policy_says_so(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

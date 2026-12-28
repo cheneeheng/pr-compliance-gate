@@ -20,13 +20,9 @@ from gate.logging import get_logger
 
 log = get_logger(__name__)
 
-# Which policy-id prefixes each specialty reviews. Data-handling policies (DATA-*) are reviewed
-# by the security specialist — the plan defines only security/license specialists, and PII/data
-# controls are a security concern. (See DECISION_LOG entry 4.)
-_PREFIXES: dict[Specialty, tuple[str, ...]] = {
-    Specialty.security: ("SEC", "DATA"),
-    Specialty.license: ("LIC",),
-}
+# Rule ids with this prefix go to the license specialist. Every other id goes to the security
+# specialist, so a rule with an id nobody foresaw still has a reviewer.
+_LICENSE_PREFIX = "LIC-"
 
 
 class _FindingList(BaseModel):
@@ -36,8 +32,10 @@ class _FindingList(BaseModel):
 
 
 def _policy_slice(state: ReviewState, specialty: Specialty) -> str:
-    prefixes = _PREFIXES[specialty]
-    chunks = [c for c in state.policy_context if c.policy_id.startswith(prefixes)]
+    wants_license = specialty == Specialty.license
+    chunks = [
+        c for c in state.policy_context if c.policy_id.startswith(_LICENSE_PREFIX) == wants_license
+    ]
     if not chunks:
         return "(no policy chunks matched this specialty)"
     return "\n\n".join(f"[{c.policy_id}] ({c.source_file})\n{c.text}" for c in chunks)
