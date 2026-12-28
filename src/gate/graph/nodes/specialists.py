@@ -2,7 +2,8 @@
 
 Each specialist sees only its own policy slice (keeps prompts small, citations checkable). Each
 call is timeout-wrapped: on timeout the node writes a timeout escalation and returns no
-findings, so the graph proceeds instead of hanging. After an investigation, the report summary
+findings, so the graph proceeds instead of hanging. Each run also records which rules it checked and
+whether its silence on them counts (``SpecialistCheck``). After an investigation, the report summary
 is appended to the specialists' context.
 """
 
@@ -14,14 +15,16 @@ from pydantic import BaseModel, Field
 
 from gate.config import Settings, get_settings
 from gate.graph.state import (
+    NEVER_LOADED,
     EscalationRecord,
     Finding,
     FindingBatch,
     PolicyChunk,
     ReviewState,
+    SpecialistCheck,
     Specialty,
 )
-from gate.llm.models import specialist_model, structured_call, truncate_diff_by_file
+from gate.llm.models import cut_files, specialist_model, structured_call, truncate_diff_by_file
 from gate.llm.prompts import specialist_system, untrusted
 from gate.logging import get_logger
 
@@ -51,12 +54,25 @@ def _render(chunks: list[PolicyChunk]) -> str:
     return "\n\n".join(f"[{c.policy_id}] ({c.source_file})\n{c.text}" for c in chunks)
 
 
+def _unseen(state: ReviewState, settings: Settings) -> str:
+    """Why the prompt does not hold the whole change, or an empty string."""
+    if state.escalation is not None and state.escalation.reason in NEVER_LOADED:
+        return "the pull request never loaded"
+    cut = cut_files(state.diff, state.files_changed, settings.gate_max_diff_chars)
+    return f"the specialist did not see {len(cut)} changed file(s) whole" if cut else ""
+
+
 async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str, object]:
     settings: Settings = get_settings()
     # Per-file-aware, so a specialist always sees whole hunks and the trailing marker names the
     # files the budget dropped — it can flag "I could not see X" instead of judging in ignorance.
     diff = truncate_diff_by_file(state.diff, settings.gate_max_diff_chars)
     chunks = _policy_slice(state, specialty)
+    policy_ids = [c.policy_id for c in chunks]
+
+    def _check(problem: str) -> dict[str, SpecialistCheck]:
+        return {specialty.value: SpecialistCheck(policy_ids=policy_ids, problem=problem)}
+
     user = f"Diff:\n{untrusted(diff)}\n\nPolicy chunks:\n{_render(chunks)}"
     if state.investigation is not None:
         user += f"\n\nInvestigation notes:\n{untrusted(state.investigation.summary)}"
@@ -84,21 +100,26 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
     except TimeoutError:
         log.info("specialist_timeout", pr_id=state.pr_id, specialist=specialty.value)
         return {
+            "specialist_checks": _check("the specialist ran out of time"),
             "escalation": EscalationRecord(
                 reason="timeout",
                 detail=f"{specialty.value} specialist exceeded "
                 f"{settings.gate_specialist_timeout_s:.0f}s and was skipped",
-            )
+            ),
         }
 
     # Trust the routing key, not the model: force the specialist field to match this node.
     findings = [f.model_copy(update={"specialist": specialty}) for f in result.findings]
     log.debug("specialist_done", pr_id=state.pr_id, specialist=specialty.value, n=len(findings))
     update: dict[str, object] = {
-        "specialist_findings": FindingBatch(specialist=specialty, findings=findings)
+        "specialist_checks": _check(_unseen(state, settings)),
+        "specialist_findings": FindingBatch(specialist=specialty, findings=findings),
     }
-    unknown = sorted({f.policy_id for f in findings} - {c.policy_id for c in chunks})
+    unknown = sorted({f.policy_id for f in findings} - set(policy_ids))
     if unknown:
+        update["specialist_checks"] = _check(
+            f"the specialist cited a rule it was not given: {', '.join(unknown)}"
+        )
         update["escalation"] = EscalationRecord(
             reason="unknown_policy",
             detail=f"{specialty.value} specialist cited a rule it was not given: "

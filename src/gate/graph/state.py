@@ -8,6 +8,7 @@ closed-set ``StrEnum`` fields.
 
 from __future__ import annotations
 
+import operator
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -52,12 +53,16 @@ class EscalationReason(StrEnum):
     # short-circuit rather than by reconcile (which only runs after the specialists).
     pr_too_large = "pr_too_large"
     source_unavailable = "source_unavailable"
-    # Raised by risk_score, so that it also stops the low-risk exit.
+    # Raised by risk_score.
     diff_truncated = "diff_truncated"
     # A specialist cited a rule it was not given, so its judgement rests on nothing.
     unknown_policy = "unknown_policy"
     investigation_failed = "investigation_failed"
     static_block = "static_block"
+
+
+# The pull request was never read, so nothing that ran afterwards says anything about its rules.
+NEVER_LOADED = (EscalationReason.pr_too_large, EscalationReason.source_unavailable)
 
 
 class DecisionAction(StrEnum):
@@ -72,6 +77,13 @@ class Outcome(StrEnum):
     auto_approved = "auto_approved"
 
 
+class RuleOutcome(StrEnum):
+    passed = "passed"
+    warning = "warning"
+    broken = "broken"
+    undecided = "undecided"
+
+
 # --------------------------------------------------------------------------------------------
 # Domain models
 # --------------------------------------------------------------------------------------------
@@ -80,10 +92,9 @@ class Outcome(StrEnum):
 class PolicyChunk(BaseModel):
     """A policy document section, split on its `##` heading and labelled with its policy id.
 
-    No similarity score: retrieval is a deterministic ``change_type`` -> file lookup, so there is
-    nothing to score. ``policy_id`` is the heading's leading token and is the single citation key
-    — a separate ``heading_id`` would be the same value under a second name, leaving specialists
-    two candidate fields to cite.
+    No similarity score: retrieval returns every rule, so there is nothing to score. ``policy_id``
+    is the heading's leading token and is the single citation key — a separate ``heading_id`` would
+    be the same value under a second name, leaving specialists two candidate fields to cite.
     """
 
     text: str
@@ -145,6 +156,21 @@ class FindingBatch(BaseModel):
     findings: list[Finding]
 
 
+class SpecialistCheck(BaseModel):
+    """The evidence that one specialist checked its rules, which a list of findings cannot give."""
+
+    policy_ids: list[str]  # the rules that stood in its prompt
+    problem: str = ""  # why its silence on a rule proves nothing, empty when it does
+
+
+class RuleResult(BaseModel):
+    """What the gate says about one rule. Worked out by ``graph.results``, never by a model."""
+
+    policy_id: str
+    result: RuleOutcome
+    reason: str
+
+
 class StaticFinding(BaseModel):
     """One semgrep hit, shaped down from the scanner's JSON.
 
@@ -179,7 +205,7 @@ class InvestigationReport(BaseModel):
     # Distinguishes "ran and found nothing" from "never ran" — `static_analysis` defaulting to
     # `[]` cannot, and that distinction is exactly what a reviewer needs.
     semgrep_runs: int = 0
-    # The investigation broke off or gave no answer, so its open questions are still open.
+    # This investigation or an earlier one broke off or gave no answer, so its questions stay open.
     failed: bool = False
 
 
@@ -267,6 +293,13 @@ class ReviewState(BaseModel):
     classification: Classification | None = None
     risk: RiskAssessment | None = None
     specialist_findings: Annotated[list[Finding], merge_findings] = Field(default_factory=list)
+    # By the specialist's name. A rerun replaces the entry of the run before.
+    specialist_checks: Annotated[dict[str, SpecialistCheck], operator.or_] = Field(
+        default_factory=dict
+    )
+    # One per rule in `policy_context`, in its order. Final once the review is done or waits for a
+    # person, and `undecided` until a specialist has checked the rule.
+    rule_results: list[RuleResult] = Field(default_factory=list)
     investigation: InvestigationReport | None = None
     loop_count: int = 0
     escalation: Annotated[EscalationRecord | None, coalesce_escalation] = None
@@ -298,12 +331,15 @@ CHECKPOINT_ALLOWLIST: tuple[tuple[str, str], ...] = tuple(
         "EscalationReason",
         "DecisionAction",
         "Outcome",
+        "RuleOutcome",
         "PolicyChunk",
         "PRRef",
         "Classification",
         "RiskAssessment",
         "Finding",
         "FindingBatch",
+        "SpecialistCheck",
+        "RuleResult",
         "StaticFinding",
         "InvestigationReport",
         "EscalationRecord",

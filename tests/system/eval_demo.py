@@ -63,6 +63,7 @@ def test_001_auto_approved() -> None:
         tid = _start(client, "001_docs_typo")
         state = _wait(client, tid, {"done"})
         assert state["verdict"]["outcome"] == "auto_approved"
+        assert len(state["rule_results"]) == 7
 
 
 def test_002_reject() -> None:
@@ -85,7 +86,7 @@ def test_003_request_info_then_approve() -> None:
         _decide(client, tid, "approve")
         state = _wait(client, tid, {"done"})
         assert state["verdict"]["outcome"] == "approved"
-        # Cost gate #2 stayed inside its budgets, and semgrep actually ran — an empty
+        # The investigator stayed inside its budgets, and semgrep actually ran — an empty
         # `static_analysis` alone could not tell "found nothing" from "never ran".
         investigation = state["investigation"]
         assert investigation["semgrep_runs"] >= 1

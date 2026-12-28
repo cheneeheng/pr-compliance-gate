@@ -37,7 +37,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from gate.agents.tools.semgrep import render as render_semgrep
 from gate.agents.tools.semgrep import run_semgrep
 from gate.config import Settings
-from gate.graph.state import DecisionAction, InvestigationReport, ReviewState, StaticFinding
+from gate.graph.state import (
+    DecisionAction,
+    InvestigationReport,
+    ReviewState,
+    Severity,
+    StaticFinding,
+)
 from gate.llm.models import effort_for, estimate_cost, investigator_model, structured_call
 from gate.llm.prompts import investigator_system, untrusted
 from gate.logging import get_logger
@@ -251,7 +257,12 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             span.set_attribute("gate.semgrep.rule_hits", len(findings))
             if reason is not None:
                 return _tool_text(f"semgrep unavailable: {reason}", is_error=True)
-            tracker.static_findings.extend(findings[: tracker.max_semgrep_results])
+            # A blocking match past the limit is kept: many harmless ones must not hide it.
+            # less-code: no limit on those. A huge number can make the next prompt too long, which
+            # fails the review and approves nothing. Shorten the evidence there if it happens.
+            limit = tracker.max_semgrep_results
+            tracker.static_findings += findings[:limit]
+            tracker.static_findings += [f for f in findings[limit:] if f.severity == Severity.block]
             answer = render_semgrep(findings, tracker.max_semgrep_results)
             return _tool_text(_truncate(answer, tracker.max_file_chars))
 

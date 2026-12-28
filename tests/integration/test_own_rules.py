@@ -21,11 +21,9 @@ def own_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
     get_settings.cache_clear()
 
 
-@pytest.mark.parametrize(
-    ("change_type", "predefined"), [("code", True), ("config", True), ("docs", False)]
-)
+@pytest.mark.parametrize("change_type", ["code", "config", "docs"])
 async def test_own_rules_reach_a_specialist_on_every_kind_of_change(
-    own_rules: None, pipeline: Any, change_type: str, predefined: bool
+    own_rules: None, pipeline: Any, change_type: str
 ) -> None:
     pipeline.change_type = change_type
     await pipeline.run()
@@ -34,5 +32,5 @@ async def test_own_rules_reach_a_specialist_on_every_kind_of_change(
     assert "[PRIV-01] (privacy.md)" in security and "[LIC-90]" not in security
     assert "[LIC-90] (licences.md)" in license_ and "[PRIV-01]" not in license_
     # Next to the predefined rules, not in their place.
-    assert ("[SEC-01]" in security) is predefined
+    assert "[SEC-01]" in security and "[LIC-01]" in license_
     assert "[PRIV-01]" in pipeline.prompts["risk"][0]

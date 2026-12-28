@@ -1,56 +1,41 @@
 """verdict node — terminal. Pure Python.
 
-Arrives from the low-risk edge or from reconcile (no human decision -> auto_approved), or from the
-human gate (human_decision set -> approved/rejected). ``request_info`` never reaches here: it routes
-through investigate, and reconcile then returns the review to the person.
+Arrives from reconcile (no human decision -> auto_approved, every rule passed or warning), or from
+the human gate (human_decision set -> approved/rejected). ``request_info`` never reaches here: it
+routes through investigate, and reconcile then returns the review to the person.
 
-The rationale says which of these paths the review took, because "approved" alone does not show
-whether any rule was checked.
+The rationale counts the results of the rules, because "approved" alone does not show them.
 """
 
 from __future__ import annotations
 
-from gate.config import get_settings
 from gate.graph.state import (
+    NEVER_LOADED,
     DecisionAction,
-    EscalationReason,
     Outcome,
     ReviewState,
-    Severity,
+    RuleOutcome,
     Verdict,
 )
 from gate.logging import get_logger
 
 log = get_logger(__name__)
 
-_NEVER_LOADED = (EscalationReason.pr_too_large, EscalationReason.source_unavailable)
-
-
-def _findings_summary(state: ReviewState) -> str:
-    if not state.specialist_findings:
-        return "no specialist findings"
-    blocks = [f for f in state.specialist_findings if f.severity == Severity.block]
-    if blocks:
-        ids = ", ".join(sorted({f.policy_id for f in blocks}))
-        return f"blocking findings on {ids}"
-    return f"{len(state.specialist_findings)} non-blocking finding(s)"
-
 
 def _what_was_checked(state: ReviewState) -> str:
     escalation = state.escalation
-    if escalation is not None and escalation.reason in _NEVER_LOADED:
+    if escalation is not None and escalation.reason in NEVER_LOADED:
         return f"the pull request never loaded, so no rule was checked ({escalation.detail})"
 
-    limit = get_settings().gate_risk_threshold
-    score = f"risk score {state.risk.score}, limit {limit}" if state.risk else "no risk score"
-    if state.route is None:  # only reconcile writes it, and it runs after the specialists
-        checked = f"no rule was checked, because the risk is below the limit ({score})"
-    elif escalation is not None:  # such as a timeout: do not claim that every rule was checked
-        checked = f"the specialists ran ({score}); {_findings_summary(state)}"
-    elif not state.policy_context:
-        checked = f"no rule applies to this kind of change ({score}); {_findings_summary(state)}"
-    else:
-        checked = f"the rules were checked ({score}); {_findings_summary(state)}"
+    counts = []
+    for outcome in RuleOutcome:
+        ids = [r.policy_id for r in state.rule_results if r.result == outcome]
+        if ids:
+            named = "" if outcome == RuleOutcome.passed else f" ({', '.join(ids)})"
+            counts.append(f"{len(ids)} {outcome.value}{named}")
+    checked = ", ".join(counts) or "no rule has a result"
+    if counts and all(r.result != RuleOutcome.undecided for r in state.rule_results):
+        checked = f"every rule was checked, {checked}"
     if escalation is not None:
         checked += f"; sent to a person because {escalation.detail}"
     return checked

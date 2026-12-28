@@ -19,7 +19,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from gate.api.app import create_app
 from gate.errors import InvalidPRRefError
-from gate.graph.build import _route_after_intake, compile_graph
+from gate.graph.build import _route_after_retrieval, compile_graph
 from gate.graph.checkpoint import use_state_allowlist
 from gate.graph.nodes import classify as classify_mod
 from gate.graph.nodes import specialists as specialists_mod
@@ -47,13 +47,13 @@ def test_exactly_one_reference_is_required() -> None:
 # ---- the intake short-circuit --------------------------------------------------------------------
 
 
-def test_intake_routes_a_seeded_escalation_straight_to_the_human_gate() -> None:
+def test_a_seeded_escalation_goes_straight_to_the_human_gate() -> None:
     escalated = ReviewState(
         pr_id="acme/widgets#42",
         escalation=EscalationRecord(reason="source_unavailable", detail="clone failed"),
     )
-    assert _route_after_intake(escalated) == "human_gate"
-    assert _route_after_intake(ReviewState(pr_id="p")) == "classify"
+    assert _route_after_retrieval(escalated) == "human_gate"
+    assert _route_after_retrieval(ReviewState(pr_id="p")) == "classify"
 
 
 async def test_a_failed_load_reaches_the_human_gate_without_any_llm_call(

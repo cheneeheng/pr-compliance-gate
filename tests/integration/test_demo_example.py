@@ -69,6 +69,16 @@ async def test_a_fixture_beat_is_seeded_with_its_diff_before_the_graph_runs(demo
     assert values["verdict"]["outcome"] == "auto_approved"
 
 
+async def test_the_narration_prints_the_result_of_every_rule(
+    demo: Any, pipeline: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pipeline.score = 5
+    demo._narrate(demo.BEATS[0], "a typo", await pipeline.run())
+    printed = capsys.readouterr().out
+    assert printed.count("  rule       : ") == 7
+    assert "SEC-01 passed — the specialist that checked it raised no concern" in printed
+
+
 def test_only_the_live_beat_takes_the_pr_url_override(demo: Any) -> None:
     beats = demo._select(None, "https://github.com/acme/widgets/pull/7")
     live = [b for b in beats if b.live]

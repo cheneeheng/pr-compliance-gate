@@ -28,6 +28,7 @@ from gate.graph.state import (
     ReviewState,
     RiskAssessment,
     RiskLevel,
+    RuleResult,
     Severity,
     Specialty,
 )
@@ -42,14 +43,10 @@ async def test_intake_is_a_pass_through_over_what_the_adapter_already_loaded() -
 
 async def test_retrieve_policy_delegates_to_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
     chunk = PolicyChunk(text="t", policy_id="SEC-01", source_file="security.md")
-    monkeypatch.setattr(retrieve_mod, "retrieve", lambda _c: [chunk])
-    state = ReviewState(pr_id="t", classification=Classification(change_type="code", summary="s"))
-    assert (await retrieve_policy(state))["policy_context"] == [chunk]
-
-
-async def test_retrieve_policy_skips_the_query_when_classification_failed() -> None:
-    """Nothing to build a query from — retrieve nothing rather than query on junk."""
-    assert (await retrieve_policy(ReviewState(pr_id="t")))["policy_context"] == []
+    monkeypatch.setattr(retrieve_mod, "retrieve", lambda: [chunk])
+    update = await retrieve_policy(ReviewState(pr_id="t"))
+    assert update["policy_context"] == [chunk]
+    assert [(r.policy_id, r.result) for r in update["rule_results"]] == [("SEC-01", "undecided")]
 
 
 async def test_risk_score_derives_the_level_and_records_the_model(
@@ -109,6 +106,9 @@ def test_the_interrupt_payload_is_the_packet_the_human_needs() -> None:
                 confidence=0.9,
             )
         ],
+        rule_results=[
+            RuleResult(policy_id="LIC-02", result="broken", reason="GPL-3.0 runtime dependency")
+        ],
         investigation=InvestigationReport(summary="checked the manifest"),
         escalation=EscalationRecord(reason="disagreement", detail="contested LIC-02"),
     )
@@ -117,6 +117,9 @@ def test_the_interrupt_payload_is_the_packet_the_human_needs() -> None:
     assert payload["findings"][0]["policy_id"] == "LIC-02"
     assert payload["investigation"]["summary"] == "checked the manifest"
     assert payload["escalation"]["reason"] == "disagreement"
+    assert payload["rule_results"] == [
+        {"policy_id": "LIC-02", "result": "broken", "reason": "GPL-3.0 runtime dependency"}
+    ]
 
 
 def test_the_interrupt_payload_renders_an_empty_review_as_nulls() -> None:

@@ -1,17 +1,11 @@
 """Deterministic policy retrieval.
 
-Retrieval is a config-driven file lookup, not a similarity search: ``index.yaml`` maps each
-``ChangeType`` to the policy documents that govern it, and those documents are split on their
-``##`` headings into citable chunks. Retrieval still runs *after* classification (the cheap gate
-never sees policy text) — it needs the ``change_type`` to key on.
+Every review is checked against every rule, so retrieval reads all of them: the predefined files
+that ``index.yaml`` lists, then the user's own folder. Each file is split on its ``##`` headings
+into one citable chunk per rule.
 
-Why no embeddings: RAG earns its place when, after metadata narrowing, the candidate set still
-exceeds what fits in context, or when disambiguation within a category is genuinely semantic
-rather than categorical. Neither holds at a three-document corpus where ``change_type`` is
-already a closed enum. Revisit embedding-based retrieval when a single ``change_type`` maps to
-more policy text than fits comfortably alongside the diff, or when policies within one category
-overlap enough that only semantic similarity separates them. Raw policy count is not the
-trigger.
+Why no selection by the kind of change, and no embeddings: a rule that is left out looks the same as
+a rule that passed. Revisit this only when all rules together no longer fit alongside the diff.
 """
 
 from __future__ import annotations
@@ -24,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from gate.config import Settings, get_settings
 from gate.errors import PolicyIndexError
-from gate.graph.state import ChangeType, Classification, PolicyChunk
+from gate.graph.state import PolicyChunk
 from gate.logging import get_logger
 from gate.paths import POLICIES_DIR, POLICY_INDEX
 
@@ -44,19 +38,13 @@ _ID_FORM = (
 _HEADING = re.compile(r"^ {0,3}##(?!#)", re.MULTILINE)
 _OTHER_HEADING = re.compile(r"^ {0,3}(?:#|#{3,})(?!#)[ \t]*(.*)$", re.MULTILINE)
 
-# Whole-token, case-folded matching for keyword overrides. `touched_areas` entries are short noun
-# phrases, so `auth` must match "auth module" but not "author metadata"; substring matching would
-# be quieter to write and would pull security.md into a docs change about authorship.
-_TOKEN = re.compile(r"[a-z0-9]+")
-
 
 class PolicyIndex(BaseModel):
     """Parsed ``index.yaml``. ``extra="forbid"`` so a typo'd top-level key fails loudly."""
 
     model_config = ConfigDict(extra="forbid")
 
-    by_change_type: dict[ChangeType, list[str]]
-    keyword_overrides: dict[str, list[str]] = Field(default_factory=dict)
+    files: list[str] = Field(min_length=1)
 
 
 def index_path(settings: Settings) -> Path:
@@ -85,7 +73,7 @@ def load_index(settings: Settings | None = None) -> PolicyIndex:
 
 
 def _chunks_for(path: Path) -> list[PolicyChunk]:
-    """Split one policy document into citable chunks, one per ``##`` heading."""
+    """Split one policy document into citable chunks, one per ``##`` heading, at least one."""
     try:
         text = path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeError) as exc:
@@ -112,6 +100,10 @@ def _chunks_for(path: Path) -> list[PolicyChunk]:
                 source_file=path.name,
             )
         )
+    if not chunks:
+        raise PolicyIndexError(
+            f"{path} holds no rule. A rule starts with a line such as '## PRIV-01 — Title'"
+        )
     return chunks
 
 
@@ -126,71 +118,29 @@ def _extra_chunks(settings: Settings) -> list[PolicyChunk]:
         raise PolicyIndexError(f"GATE_EXTRA_POLICY_DIR cannot be read: {exc}") from exc
     if not files:
         raise PolicyIndexError(f"GATE_EXTRA_POLICY_DIR holds no rule: no *.md file in '{folder}'")
-    chunks: list[PolicyChunk] = []
-    for path in files:
-        found = _chunks_for(path)
-        if not found:
-            raise PolicyIndexError(
-                f"{path} holds no rule. A rule starts with a line such as '## PRIV-01 — Title'"
-            )
-        chunks.extend(found)
-    return chunks
+    return [chunk for path in files for chunk in _chunks_for(path)]
 
 
-def _matched_keywords(index: PolicyIndex, touched_areas: list[str]) -> list[str]:
-    tokens = {t for area in touched_areas for t in _TOKEN.findall(area.casefold())}
-    return [kw for kw in index.keyword_overrides if kw.casefold() in tokens]
-
-
-def resolve_files(index: PolicyIndex, classification: Classification) -> list[str]:
-    """The policy files governing this change: the change_type set, plus keyword overrides.
-
-    Deduplicated with declaration order preserved — that order is what specialists read.
-    """
-    files = list(index.by_change_type[classification.change_type])
-    for keyword in _matched_keywords(index, classification.touched_areas):
-        files.extend(index.keyword_overrides[keyword])
-    return list(dict.fromkeys(files))
-
-
-def retrieve(classification: Classification, settings: Settings | None = None) -> list[PolicyChunk]:
-    """Return every policy chunk governing the classified change, in file-then-document order.
-
-    The user's own rules follow the predefined ones and do not depend on the classification.
-    """
+def retrieve(settings: Settings | None = None) -> list[PolicyChunk]:
+    """Return every rule the gate holds, the predefined ones first, each with an id of its own."""
     settings = settings or get_settings()
-    index = load_index(settings)
-    chunks: list[PolicyChunk] = []
-    for source_file in resolve_files(index, classification):
-        chunks.extend(_chunks_for(POLICIES_DIR / source_file))
-    return chunks + _extra_chunks(settings)
-
-
-def validate_policy_index(settings: Settings | None = None) -> None:
-    """Fail the process at startup rather than a review mid-run.
-
-    Asserts every ``ChangeType`` member is mapped, every file named in the index exists, the
-    user's own folder holds rules, and every rule has an id that no other rule has.
-    """
-    settings = settings or get_settings()
-    index = load_index(settings)
-    missing = [c.value for c in ChangeType if c not in index.by_change_type]
-    if missing:
-        raise PolicyIndexError(
-            f"policy index has no entry for change_type(s): {', '.join(missing)}"
-        )
-    named = {f for files in index.by_change_type.values() for f in files}
-    named |= {f for files in index.keyword_overrides.values() for f in files}
-    chunks = [chunk for name in sorted(named) for chunk in _chunks_for(POLICIES_DIR / name)]
+    chunks = [c for name in load_index(settings).files for c in _chunks_for(POLICIES_DIR / name)]
+    chunks += _extra_chunks(settings)
     seen: dict[str, str] = {}
-    for chunk in chunks + _extra_chunks(settings):
+    for chunk in chunks:
         if chunk.policy_id in seen:
             raise PolicyIndexError(
                 f"rule id {chunk.policy_id} is used twice, in {seen[chunk.policy_id]} and in "
                 f"{chunk.source_file}. Give one of them another id"
             )
         seen[chunk.policy_id] = chunk.source_file
-    log.info("policies_loaded", ids=list(seen))
+    return chunks
+
+
+def validate_policy_index(settings: Settings | None = None) -> None:
+    """Fail the process at startup, not a review mid-run, for anything ``retrieve`` refuses."""
+    settings = settings or get_settings()
+    log.info("policies_loaded", ids=[chunk.policy_id for chunk in retrieve(settings)])
     # Here and not in `_extra_chunks`, which runs again for every review.
     if settings.gate_extra_policy_dir is not None:
         for path in sorted(settings.gate_extra_policy_dir.iterdir()):

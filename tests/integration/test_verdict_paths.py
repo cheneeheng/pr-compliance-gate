@@ -93,7 +93,7 @@ async def test_a_review_returns_to_the_person_who_asked_for_more_information(
 async def test_a_diff_that_was_cut_goes_to_a_person_who_reads_which_files(
     pipeline: Any, score: int
 ) -> None:
-    pipeline.score = score  # 10 would leave through the low-risk exit
+    pipeline.score = score
     big = "diff --git a/big.py b/big.py\n" + "+line\n" * 5000
     values = await pipeline.run(
         diff="diff --git a/small.py b/small.py\n+x\n" + big, files_changed=["small.py", "big.py"]
@@ -102,7 +102,7 @@ async def test_a_diff_that_was_cut_goes_to_a_person_who_reads_which_files(
     assert values["escalation"].reason == "diff_truncated"
     assert "cut or missing: big.py" in values["escalation"].detail
     assert "small.py" not in values["escalation"].detail
-    assert ("security" in pipeline.prompts) is (score == 80)
+    assert "security" in pipeline.prompts
 
 
 @pytest.mark.parametrize("policy_id", ["NOPE-99", "LIC-01"])  # invented, and the other reviewer's
@@ -155,15 +155,7 @@ async def test_a_block_level_scan_hit_goes_to_a_person(
 # ---- the rationale tells the path the review took ---------------------------------------------
 
 
-async def test_the_low_risk_exit_says_that_no_rule_was_checked(pipeline: Any) -> None:
-    pipeline.score = 12
-    verdict = (await pipeline.run())["verdict"]
-    assert verdict.outcome == Outcome.auto_approved
-    assert "no rule was checked" in verdict.rationale
-    assert "risk score 12, limit 40" in verdict.rationale
-
-
-async def test_an_approval_after_the_specialists_says_that_the_rules_were_checked(
+async def test_an_approval_by_the_gate_counts_the_results_and_names_the_warnings(
     pipeline: Any,
 ) -> None:
     pipeline.findings = lambda specialty, _round: (
@@ -172,15 +164,8 @@ async def test_an_approval_after_the_specialists_says_that_the_rules_were_checke
     verdict = (await pipeline.run())["verdict"]
     assert verdict.outcome == Outcome.auto_approved
     assert verdict.rationale == (
-        "Auto-approved: the rules were checked (risk score 80, limit 40); "
-        "1 non-blocking finding(s)."
+        "Auto-approved: every rule was checked, 6 passed, 1 warning (SEC-01)."
     )
-
-
-async def test_an_approval_says_when_no_rule_applies(pipeline: Any) -> None:
-    pipeline.change_type = "docs"
-    verdict = (await pipeline.run())["verdict"]
-    assert "no rule applies to this kind of change" in verdict.rationale
 
 
 async def test_a_person_s_approval_names_what_stopped_the_review(pipeline: Any) -> None:
@@ -190,7 +175,10 @@ async def test_a_person_s_approval_names_what_stopped_the_review(pipeline: Any) 
     )
     await pipeline.run()
     verdict = (await pipeline.decide("approve", "fine"))["verdict"]
-    assert "the rules were checked" not in verdict.rationale
+    assert "every rule was checked" not in verdict.rationale
+    assert "7 undecided (SEC-01, SEC-02, SEC-03, LIC-01, LIC-02, DATA-01, DATA-03)" in (
+        verdict.rationale
+    )
     assert "sent to a person because the investigation failed: it broke" in verdict.rationale
     assert "Reviewer note: fine" in verdict.rationale
 

@@ -33,6 +33,7 @@
     .badge.done { color: var(--ok); border-color: var(--ok); }
     .badge.failed { color: var(--block); border-color: var(--block); }
     .sev-info { color: var(--muted); } .sev-warn { color: var(--warn); } .sev-block { color: var(--block); font-weight: 600; }
+    .res-passed { color: #66bb6a; }
     .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
     .panel h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
     .muted { color: var(--muted); }
@@ -220,6 +221,21 @@
         <span class="muted">search <code>gate.thread_id=${esc(s.thread_id)}</code></span>`;
     }
 
+    // The result is a word, so the colour adds nothing that a reader without it would miss.
+    const RESULT_CLASS = { passed: "res-passed", warning: "sev-warn", broken: "sev-block", undecided: "sev-warn" };
+
+    function rulesHtml(s) {
+      const results = s.rule_results || [];
+      if (!results.length) return `<span class="muted">—</span>`;
+      const titles = Object.fromEntries((s.policy_context || []).map((c) => [c.policy_id, c.text.split("\n")[0]]));
+      const settled = s.status === "done" || s.status === "awaiting_human";
+      return `${settled ? "" : `<p class="muted">Not final: the review has not finished.</p>`}
+        <table><thead><tr><th scope="col">Rule</th><th scope="col">Result</th><th scope="col">Reason</th></tr></thead><tbody>${results.map((r) => `
+          <tr><td>${esc(titles[r.policy_id] || r.policy_id)}</td>
+          <td><span class="${RESULT_CLASS[r.result] || ""}">${esc(r.result)}</span></td>
+          <td>${esc(r.reason)}</td></tr>`).join("")}</tbody></table>`;
+    }
+
     function findingsHtml(findings) {
       if (!findings || !findings.length) return `<span class="muted">—</span>`;
       const by = {};
@@ -259,6 +275,7 @@
           ${prTitleLink(s)}
           ${traceLink(s)}
         </div>
+        ${panel("Rules", rulesHtml(s))}
         ${panel("Classification", orDash(c, (c) => `<dl><dt>Type</dt><dd>${esc(c.change_type)}</dd><dt>Summary</dt><dd>${esc(c.summary)}</dd><dt>Touched areas</dt><dd>${esc((c.touched_areas || []).join(", ")) || "—"}</dd></dl>`))}
         ${panel("Risk", orDash(r, (r) => `<div class="row"><div><dt>Score</dt><dd>${esc(r.score)}</dd></div><div><dt>Level</dt><dd>${esc(r.level)}</dd></div><div><dt>Model</dt><dd>${esc(r.model_used)}</dd></div></div><dt>Reasons</dt><dd><ul>${(r.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("") || "—"}</ul></dd>`))}
         ${panel("Findings", findingsHtml(s.specialist_findings))}

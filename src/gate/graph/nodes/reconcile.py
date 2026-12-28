@@ -1,7 +1,8 @@
 """reconcile node — the routing brain. Pure Python, no LLM.
 
-Computes the next route from the accumulated specialist findings and loop budget, writing it to
-``state.route`` (the conditional edge just reads it). First match wins:
+Gives every rule its result (``graph.results``) and computes the next route from the accumulated
+specialist findings and loop budget, writing it to ``state.route`` (the conditional edge just reads
+it). First match wins:
 
 1. escalation already present (e.g. a specialist timeout) -> human_gate
 2. any block-severity finding                             -> human_gate
@@ -10,7 +11,8 @@ Computes the next route from the accumulated specialist findings and loop budget
 3. needs_more_context and loop budget remains             -> investigate
 4. needs_more_context and loop budget exhausted           -> escalate(max_cycles) -> human_gate
 5. cross-specialist disagreement on the same policy        -> escalate(disagreement) -> human_gate
-6. a person asked for more information                     -> human_gate
+6. a rule is broken or undecided, or a person asked for
+   more information                                        -> human_gate
 7. otherwise                                               -> verdict
 
 ``loop_count`` is never touched here — it is incremented only by the investigate node, so a
@@ -20,12 +22,13 @@ re-entrant checkpoint resume can't double-count.
 from __future__ import annotations
 
 from gate.config import get_settings
+from gate.graph.results import contested, rule_results
 from gate.graph.state import (
     EscalationRecord,
     Finding,
     ReviewState,
+    RuleOutcome,
     Severity,
-    Specialty,
 )
 from gate.logging import get_logger
 
@@ -45,13 +48,8 @@ def _has_disagreement(findings: list[Finding]) -> tuple[bool, str]:
     design" only makes sense if it catches what survives rule 2, so the divide checked here is
     any severity split between specialists on one policy (see DECISION_LOG entry 8).
     """
-    by_policy: dict[str, set[tuple[Specialty, Severity]]] = {}
-    for f in findings:
-        by_policy.setdefault(f.policy_id, set()).add((f.specialist, f.severity))
-    for policy_id, pairs in by_policy.items():
-        specialists = {s for s, _ in pairs}
-        severities = {sev for _, sev in pairs}
-        if len(specialists) > 1 and len(severities) > 1:
+    for policy_id in dict.fromkeys(f.policy_id for f in findings):
+        if contested([f for f in findings if f.policy_id == policy_id]):
             return True, policy_id
     return False, ""
 
@@ -115,9 +113,13 @@ async def reconcile(state: ReviewState) -> dict[str, object]:
             ),
         )
 
-    # Rule 6: a person asked for more information, so that person decides. Approve and reject go
+    # Rule 6: the gate approves by itself only when no rule is broken or undecided, whatever the
+    # steps above missed. And a person who asked for more information decides: approve and reject go
     # straight to the verdict, so any decision seen here is a request_info.
-    if state.human_decision is not None:
+    unsettled = any(
+        r.result in (RuleOutcome.broken, RuleOutcome.undecided) for r in rule_results(state)
+    )
+    if unsettled or state.human_decision is not None:
         return _route(state, ROUTE_HUMAN_GATE)
 
     # Rule 7: clean.
@@ -128,7 +130,7 @@ def _route(
     state: ReviewState, route: str, escalation: EscalationRecord | None = None
 ) -> dict[str, object]:
     log.debug("reconcile_route", pr_id=state.pr_id, route=route, loop_count=state.loop_count)
-    update: dict[str, object] = {"route": route}
+    update: dict[str, object] = {"route": route, "rule_results": rule_results(state)}
     if escalation is not None:
         update["escalation"] = escalation
     return update
