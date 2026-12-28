@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from gate.graph.state import Finding, Specialty
+from gate.graph.state import Finding, Outcome, Severity, Specialty
 
 
 @pytest.mark.parametrize("node", ["classify", "risk", "security", "license"])
@@ -31,3 +31,26 @@ async def test_a_specialist_that_finds_nothing_any_more_clears_its_open_question
     assert [f.policy_id for f in values["specialist_findings"]] == ["LIC-01"]
     assert pipeline.rounds == 1  # the settled question does not use up the budget
     assert values.get("escalation") is None
+
+
+@pytest.mark.parametrize("severity", [None, Severity.info, Severity.warn, Severity.block])
+async def test_a_review_returns_to_the_person_who_asked_for_more_information(
+    pipeline: Any, severity: Severity | None
+) -> None:
+    """Whatever the second pass finds. A clean one used to end as rejected by nobody."""
+
+    def _findings(specialty: str, rounds: int) -> list[Finding]:
+        if specialty == "license":
+            return []
+        if rounds == 0:
+            return [pipeline.finding(severity=Severity.block)]
+        return [pipeline.finding(severity=severity)] if severity else []
+
+    pipeline.findings = _findings
+    assert (await pipeline.run())["waits"]
+
+    values = await pipeline.decide("request_info", "is the check still there?")
+    assert values["waits"] and values.get("verdict") is None
+
+    values = await pipeline.decide("approve")
+    assert values["verdict"].outcome == Outcome.approved

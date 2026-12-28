@@ -8,7 +8,8 @@ Computes the next route from the accumulated specialist findings and loop budget
 3. needs_more_context and loop budget remains             -> investigate
 4. needs_more_context and loop budget exhausted           -> escalate(max_cycles) -> human_gate
 5. cross-specialist disagreement on the same policy        -> escalate(disagreement) -> human_gate
-6. otherwise                                               -> verdict
+6. a person asked for more information                     -> human_gate
+7. otherwise                                               -> verdict
 
 ``loop_count`` is never touched here — it is incremented only by the investigate node, so a
 re-entrant checkpoint resume can't double-count.
@@ -91,7 +92,12 @@ async def reconcile(state: ReviewState) -> dict[str, object]:
             ),
         )
 
-    # Rule 6: clean.
+    # Rule 6: a person asked for more information, so that person decides. Approve and reject go
+    # straight to the verdict, so any decision seen here is a request_info.
+    if state.human_decision is not None:
+        return _route(state, ROUTE_HUMAN_GATE)
+
+    # Rule 7: clean.
     return _route(state, ROUTE_VERDICT)
 
 
