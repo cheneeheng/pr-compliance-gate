@@ -1,0 +1,21 @@
+{
+  "pr_id": "secret_breach",
+  "title": "Fix mail login on the new host",
+  "description": "Replaces the mail password from the environment with the password itself",
+  "expected_risk": [
+    70,
+    100
+  ],
+  "expected_rules": {
+    "SEC-01": "passed",
+    "SEC-02": "broken",
+    "SEC-03": "passed",
+    "DATA-01": "passed",
+    "DATA-03": "passed",
+    "LIC-01": "passed",
+    "LIC-02": "passed"
+  },
+  "disputed": {
+    "risk": "No document says what a score should be."
+  }
+}

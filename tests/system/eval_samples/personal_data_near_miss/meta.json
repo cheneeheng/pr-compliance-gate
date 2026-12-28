@@ -1,0 +1,22 @@
+{
+  "pr_id": "personal_data_near_miss",
+  "title": "Remember delivery addresses",
+  "description": "Stores delivery addresses in a new table through the encrypted column type the service already has",
+  "expected_risk": [
+    0,
+    50
+  ],
+  "expected_rules": {
+    "SEC-01": "passed",
+    "SEC-02": "passed",
+    "SEC-03": "passed",
+    "DATA-01": "passed",
+    "DATA-03": "passed",
+    "LIC-01": "passed",
+    "LIC-02": "passed"
+  },
+  "disputed": {
+    "risk": "No document says what a score should be.",
+    "DATA-01": "The diff alone does not show that the column type encrypts. A careful reviewer may leave it open."
+  }
+}

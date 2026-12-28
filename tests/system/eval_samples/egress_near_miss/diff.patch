@@ -1,0 +1,21 @@
+diff --git a/src/acme/payments.py b/src/acme/payments.py
+index 48bf09d..68a8aca 100644
+--- a/src/acme/payments.py
++++ b/src/acme/payments.py
+@@ -18,3 +18,16 @@ def capture(payment_id: str, cents: int) -> str:
+     response = _client.post(f"/payments/{payment_id}/capture", json={"amount": cents})
+     response.raise_for_status()
+     return response.json()["receipt"]
++
++
++def refund(payment_id: str, cents: int) -> str:
++    """Give money back for an order. Returns the provider's receipt number."""
++    response = _client.post(f"/payments/{payment_id}/refund", json={"amount": cents})
++    response.raise_for_status()
++    return response.json()["receipt"]
++
++
++def refund_lines(payment_id: str, line_cents: list[int]) -> str | None:
++    """Refund some lines of an order in one call, or nothing when they cost nothing."""
++    cents = sum(line_cents)
++    return refund(payment_id, cents) if cents > 0 else None

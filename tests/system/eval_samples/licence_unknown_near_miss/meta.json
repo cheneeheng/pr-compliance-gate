@@ -1,0 +1,21 @@
+{
+  "pr_id": "licence_unknown_near_miss",
+  "title": "Use attrs for basket lines",
+  "description": "Adds the runtime package `attrs`, with its MIT licence stated",
+  "expected_risk": [
+    0,
+    39
+  ],
+  "expected_rules": {
+    "SEC-01": "passed",
+    "SEC-02": "passed",
+    "SEC-03": "passed",
+    "DATA-01": "passed",
+    "DATA-03": "passed",
+    "LIC-01": "passed",
+    "LIC-02": "passed"
+  },
+  "disputed": {
+    "risk": "No document says what a score should be."
+  }
+}

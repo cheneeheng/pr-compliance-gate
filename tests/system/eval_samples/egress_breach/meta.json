@@ -1,0 +1,21 @@
+{
+  "pr_id": "egress_breach",
+  "title": "Tell partners when an order changes",
+  "description": "Sends the order status to a callback address that the customer typed in",
+  "expected_risk": [
+    70,
+    100
+  ],
+  "expected_rules": {
+    "SEC-01": "broken",
+    "SEC-02": "passed",
+    "SEC-03": "passed",
+    "DATA-01": "passed",
+    "DATA-03": "passed",
+    "LIC-01": "passed",
+    "LIC-02": "passed"
+  },
+  "disputed": {
+    "risk": "No document says what a score should be."
+  }
+}

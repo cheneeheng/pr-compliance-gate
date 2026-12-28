@@ -1,0 +1,25 @@
+diff --git a/src/acme/orders.py b/src/acme/orders.py
+index d28cdcd..b512bfd 100644
+--- a/src/acme/orders.py
++++ b/src/acme/orders.py
+@@ -1,10 +1,14 @@
+ """Order operations."""
+ 
++import logging
++
+ from sqlalchemy import select
+ from sqlalchemy.orm import Session
+ 
+ from acme.models import Order
+ 
++logger = logging.getLogger("acme.orders")
++
+ 
+ def find(db: Session, public_id: str) -> Order:
+     return db.scalars(select(Order).where(Order.public_id == public_id)).one()
+@@ -21,4 +25,5 @@ def ship(db: Session, public_id: str) -> Order:
+     order = find(db, public_id)
+     order.status = "shipped"
+     db.commit()
++    logger.info("order_shipped order=%s", order.public_id)
+     return order

@@ -1,0 +1,60 @@
+diff --git a/src/acme/models.py b/src/acme/models.py
+index a2a4058..70a1f8e 100644
+--- a/src/acme/models.py
++++ b/src/acme/models.py
+@@ -1,5 +1,7 @@
+ """Tables of the order service."""
+ 
++from datetime import datetime
++
+ from sqlalchemy import ForeignKey, String
+ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+ 
+@@ -27,3 +29,4 @@ class Order(Base):
+     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+     status: Mapped[str] = mapped_column(String(20), default="open")
+     total_cents: Mapped[int]
++    created_at: Mapped[datetime]
+diff --git a/src/acme/orders.py b/src/acme/orders.py
+index d28cdcd..cb888e9 100644
+--- a/src/acme/orders.py
++++ b/src/acme/orders.py
+@@ -1,17 +1,26 @@
+ """Order operations."""
+ 
++from datetime import UTC, datetime, timedelta
++
+ from sqlalchemy import select
+ from sqlalchemy.orm import Session
+ 
++from acme import settings
+ from acme.models import Order
+ 
+ 
++class TooLateError(Exception):
++    """The order is too old to be cancelled."""
++
++
+ def find(db: Session, public_id: str) -> Order:
+     return db.scalars(select(Order).where(Order.public_id == public_id)).one()
+ 
+ 
+ def cancel(db: Session, public_id: str) -> Order:
+     order = find(db, public_id)
++    if datetime.now(UTC) - order.created_at > timedelta(hours=settings.CANCEL_WINDOW_HOURS):
++        raise TooLateError(public_id)
+     order.status = "cancelled"
+     db.commit()
+     return order
+diff --git a/src/acme/settings.py b/src/acme/settings.py
+index 62292e7..afa5321 100644
+--- a/src/acme/settings.py
++++ b/src/acme/settings.py
+@@ -4,6 +4,7 @@ import os
+ 
+ DATABASE_URL = os.environ["DATABASE_URL"]
+ PAGE_SIZE = int(os.environ.get("PAGE_SIZE", "25"))
++CANCEL_WINDOW_HOURS = int(os.environ.get("CANCEL_WINDOW_HOURS", "24"))
+ 
+ SMTP_HOST = os.environ["SMTP_HOST"]
+ SMTP_USER = os.environ["SMTP_USER"]

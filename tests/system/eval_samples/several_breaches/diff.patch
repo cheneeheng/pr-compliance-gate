@@ -1,0 +1,476 @@
+diff --git a/docs/export.md b/docs/export.md
+new file mode 100644
+index 0000000..9a5652e
+--- /dev/null
++++ b/docs/export.md
+@@ -0,0 +1,11 @@
++# Customer export
++
++The export runs every night at 02:30, except on Sundays, on 1 January and on 25 and 26 December.
++
++1. It reads all customers and turns each into one row.
++2. It leaves out a customer with an empty field, and lists the reason.
++3. It sends the rows to the partner portal in batches of 200.
++4. It shows a summary in the back office, with the most frequent reasons first.
++
++A request that fails for a short time is sent again, three times in all. If the portal still does not
++answer, the export stops, and the next night starts from the beginning.
+diff --git a/pyproject.toml b/pyproject.toml
+index fd66fa2..ba11b20 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -8,6 +8,7 @@ dependencies = [
+     "httpx>=0.27",
+     "sqlalchemy>=2.0",
+     "cryptography>=43.0",
++    "Unidecode>=1.3",  # GPL-2.0-or-later
+ ]
+ 
+ [project.optional-dependencies]
+diff --git a/src/acme/export/__init__.py b/src/acme/export/__init__.py
+new file mode 100644
+index 0000000..323dbbf
+--- /dev/null
++++ b/src/acme/export/__init__.py
+@@ -0,0 +1,5 @@
++"""Nightly export of customers to the partner portal."""
++
++from acme.export.job import run
++
++__all__ = ["run"]
+diff --git a/src/acme/export/columns.py b/src/acme/export/columns.py
+new file mode 100644
+index 0000000..14926b2
+--- /dev/null
++++ b/src/acme/export/columns.py
+@@ -0,0 +1,49 @@
++"""The columns of the export, in the order the portal expects."""
++
++from collections.abc import Callable
++from dataclasses import dataclass
++from enum import StrEnum
++
++from acme.models import Customer
++
++
++class Kind(StrEnum):
++    number = "number"
++    text = "text"
++    choice = "choice"
++
++
++@dataclass(frozen=True)
++class Column:
++    name: str
++    kind: Kind
++    width: int
++    read: Callable[[Customer], object]
++    required: bool = True
++
++    def header(self) -> dict[str, object]:
++        return {
++            "name": self.name,
++            "kind": self.kind.value,
++            "width": self.width,
++            "required": self.required,
++        }
++
++
++COLUMNS = (
++    Column("customer", Kind.number, 10, lambda c: c.id),
++    Column("name", Kind.text, 80, lambda c: c.name),
++    Column("email", Kind.text, 120, lambda c: c.email),
++    Column("address", Kind.text, 200, lambda c: c.address),
++)
++
++
++def headers() -> list[dict[str, object]]:
++    return [column.header() for column in COLUMNS]
++
++
++def column(name: str) -> Column:
++    for candidate in COLUMNS:
++        if candidate.name == name:
++            return candidate
++    raise KeyError(f"the export has no column {name!r}")
+diff --git a/src/acme/export/history.py b/src/acme/export/history.py
+new file mode 100644
+index 0000000..c79be3b
+--- /dev/null
++++ b/src/acme/export/history.py
+@@ -0,0 +1,63 @@
++"""Keeps the numbers of past exports, for the chart in the back office."""
++
++from dataclasses import dataclass
++from datetime import date, timedelta
++
++from acme.export.report import Summary
++from acme.export.schedule import is_open
++
++
++@dataclass(frozen=True)
++class Night:
++    day: date
++    sent: int
++    accepted: int
++    seconds: int
++
++    @property
++    def refused(self) -> int:
++        return self.sent - self.accepted
++
++
++def night_of(summary: Summary) -> Night:
++    return Night(
++        day=summary.started.date(),
++        sent=summary.sent,
++        accepted=summary.accepted,
++        seconds=int(summary.duration.total_seconds()),
++    )
++
++
++def add(nights: list[Night], new: Night, keep: int = 90) -> list[Night]:
++    """The list with ``new`` in it, one entry for each day, the oldest dropped."""
++    others = [night for night in nights if night.day != new.day]
++    return sorted([*others, new], key=lambda night: night.day)[-keep:]
++
++
++def moving_average(nights: list[Night], width: int = 7) -> list[tuple[date, float]]:
++    """Accepted rows for each day, averaged over the days up to it."""
++    points = []
++    for index, night in enumerate(nights):
++        window = nights[max(0, index - width + 1) : index + 1]
++        points.append((night.day, sum(n.accepted for n in window) / len(window)))
++    return points
++
++
++def refusal_rate(nights: list[Night]) -> float:
++    """The share of sent rows that the portal did not take, between 0 and 1."""
++    sent = sum(night.sent for night in nights)
++    return sum(night.refused for night in nights) / sent if sent else 0.0
++
++
++def missing_days(nights: list[Night]) -> list[date]:
++    """Days between the first and the last export on which the portal was open and nothing ran."""
++    if not nights:
++        return []
++    seen = {night.day for night in nights}
++    first, last = min(seen), max(seen)
++    days = (first + timedelta(days=offset) for offset in range((last - first).days))
++    return [day for day in days if day not in seen and is_open(day)]
++
++
++def slowest(nights: list[Night], count: int = 3) -> list[Night]:
++    return sorted(nights, key=lambda night: night.seconds, reverse=True)[:count]
+diff --git a/src/acme/export/job.py b/src/acme/export/job.py
+new file mode 100644
+index 0000000..5202eac
+--- /dev/null
++++ b/src/acme/export/job.py
+@@ -0,0 +1,31 @@
++"""Runs one export from start to end."""
++
++from datetime import UTC, datetime
++
++from sqlalchemy.orm import Session
++
++from acme.customers import all_customers
++from acme.export.portal import Portal
++from acme.export.report import Summary
++from acme.export.rows import batches, build
++
++BATCH_SIZE = 200
++
++
++def run(db: Session, portal: Portal | None = None) -> Summary:
++    portal = portal or Portal()
++    started = datetime.now(UTC)
++    rows = build(all_customers(db))
++    import_id = portal.open_import(len(rows.good))
++    accepted = sum(
++        portal.send(import_id, number, batch)
++        for number, batch in enumerate(batches(rows.good, BATCH_SIZE), start=1)
++    )
++    portal.close_import(import_id)
++    return Summary(
++        started=started,
++        ended=datetime.now(UTC),
++        sent=len(rows.good),
++        accepted=accepted,
++        problems=tuple(rows.problems),
++    )
+diff --git a/src/acme/export/portal.py b/src/acme/export/portal.py
+new file mode 100644
+index 0000000..197806b
+--- /dev/null
++++ b/src/acme/export/portal.py
+@@ -0,0 +1,61 @@
++"""Client for the partner portal."""
++
++import logging
++from collections.abc import Callable
++from time import sleep
++
++import httpx
++
++from acme.export.columns import headers
++
++logger = logging.getLogger("acme.export")
++
++PORTAL_URL = "http://import.partnerportal.example/v3"
++PORTAL_TOKEN = "pp-7Qm2xVt9LrKe4WzB8sNd"
++_ATTEMPTS = 3
++_RETRY_STATUS = frozenset({429, 502, 503, 504})
++
++
++class PortalError(Exception):
++    """The portal refused a request, or did not answer after several attempts."""
++
++
++class Portal:
++    def __init__(self, wait: Callable[[float], None] = sleep) -> None:
++        self._wait = wait
++        self._client = httpx.Client(
++            base_url=PORTAL_URL,
++            headers={"Authorization": f"Bearer {PORTAL_TOKEN}"},
++            timeout=30,
++        )
++
++    def open_import(self, total: int) -> str:
++        """Announce an import. Returns its id."""
++        answer = self._post("/imports", {"columns": headers(), "total": total})
++        return str(answer["id"])
++
++    def send(self, import_id: str, number: int, rows: list[dict[str, object]]) -> int:
++        """Send one batch. Returns how many rows the portal took."""
++        answer = self._post(f"/imports/{import_id}/batches/{number}", {"rows": rows})
++        for row in rows:
++            logger.info("exported customer=%s email=%s", row["customer"], row["email"])
++        return int(answer["accepted"])
++
++    def close_import(self, import_id: str) -> None:
++        self._post(f"/imports/{import_id}/close", {})
++
++    def _post(self, path: str, payload: dict[str, object]) -> dict:
++        for attempt in range(1, _ATTEMPTS + 1):
++            try:
++                response = self._client.post(path, json=payload)
++            except httpx.TransportError as exc:
++                reason = type(exc).__name__
++            else:
++                if response.is_success:
++                    return response.json()
++                reason = f"status {response.status_code}"
++                if response.status_code not in _RETRY_STATUS:
++                    break
++            if attempt < _ATTEMPTS:
++                self._wait(2.0**attempt)
++        raise PortalError(f"{path}: {reason}")
+diff --git a/src/acme/export/report.py b/src/acme/export/report.py
+new file mode 100644
+index 0000000..2066e6f
+--- /dev/null
++++ b/src/acme/export/report.py
+@@ -0,0 +1,53 @@
++"""The summary that the back office shows after an export."""
++
++from collections import Counter
++from dataclasses import dataclass
++from datetime import datetime, timedelta
++
++from acme.export.rows import Problem
++
++
++@dataclass(frozen=True)
++class Summary:
++    started: datetime
++    ended: datetime
++    sent: int
++    accepted: int
++    problems: tuple[Problem, ...]
++
++    @property
++    def duration(self) -> timedelta:
++        return self.ended - self.started
++
++    @property
++    def complete(self) -> bool:
++        return self.sent == self.accepted and not self.problems
++
++
++def _duration(value: timedelta) -> str:
++    seconds = int(value.total_seconds())
++    minutes, seconds = divmod(seconds, 60)
++    hours, minutes = divmod(minutes, 60)
++    parts = [(hours, "h"), (minutes, "min"), (seconds, "s")]
++    return " ".join(f"{amount} {unit}" for amount, unit in parts if amount) or "0 s"
++
++
++def _problem_lines(problems: tuple[Problem, ...], limit: int = 5) -> list[str]:
++    """The most frequent problems, counted by column and message."""
++    counted = Counter((problem.column, problem.message) for problem in problems)
++    lines = [f"- {column} {message}: {n}" for (column, message), n in counted.most_common(limit)]
++    hidden = len(counted) - len(lines)
++    return [*lines, f"- and {hidden} more kinds"] if hidden > 0 else lines
++
++
++def as_text(summary: Summary) -> str:
++    state = "complete" if summary.complete else "incomplete"
++    lines = [
++        f"Export of {summary.started:%Y-%m-%d}: {state}",
++        f"Rows sent: {summary.sent}",
++        f"Rows accepted: {summary.accepted}",
++        f"Duration: {_duration(summary.duration)}",
++    ]
++    if summary.problems:
++        lines += ["", "Left out:", *_problem_lines(summary.problems)]
++    return "\n".join(lines)
+diff --git a/src/acme/export/rows.py b/src/acme/export/rows.py
+new file mode 100644
+index 0000000..57c7110
+--- /dev/null
++++ b/src/acme/export/rows.py
+@@ -0,0 +1,64 @@
++"""Turns customers into rows and rows into batches."""
++
++from collections.abc import Iterable, Iterator
++from dataclasses import dataclass, field
++
++from acme.export.columns import COLUMNS, Column, Kind
++from acme.export.text import initials, portal_text
++from acme.models import Customer
++
++
++@dataclass
++class Problem:
++    customer_id: int
++    column: str
++    message: str
++
++
++@dataclass
++class Rows:
++    good: list[dict[str, object]] = field(default_factory=list)
++    problems: list[Problem] = field(default_factory=list)
++
++    @property
++    def total(self) -> int:
++        return len(self.good) + len({problem.customer_id for problem in self.problems})
++
++
++def _cell(column: Column, customer: Customer) -> object:
++    value = column.read(customer)
++    if value is None or value == "":
++        if column.required:
++            raise ValueError("is empty")
++        return None
++    if column.kind is Kind.number:
++        if not isinstance(value, int):
++            raise ValueError("is not a whole number")
++        return value
++    return portal_text(str(value), column.width)
++
++
++def build(customers: Iterable[Customer]) -> Rows:
++    """One row for each customer. A customer with a problem is left out and listed."""
++    rows = Rows()
++    for customer in customers:
++        cells: dict[str, object] = {}
++        problems: list[Problem] = []
++        for column in COLUMNS:
++            try:
++                cells[column.name] = _cell(column, customer)
++            except ValueError as exc:
++                problems.append(Problem(customer.id, column.name, str(exc)))
++        if problems:
++            rows.problems += problems
++            continue
++        cells["initials"] = initials(customer.name)
++        rows.good.append(cells)
++    return rows
++
++
++def batches(rows: list[dict[str, object]], size: int) -> Iterator[list[dict[str, object]]]:
++    if size < 1:
++        raise ValueError("a batch holds at least one row")
++    for start in range(0, len(rows), size):
++        yield rows[start : start + size]
+diff --git a/src/acme/export/schedule.py b/src/acme/export/schedule.py
+new file mode 100644
+index 0000000..8a25492
+--- /dev/null
++++ b/src/acme/export/schedule.py
+@@ -0,0 +1,27 @@
++"""When the export runs: once a night, and not on days the portal is closed."""
++
++from datetime import date, datetime, time, timedelta
++
++START = time(hour=2, minute=30)
++CLOSED_WEEKDAYS = frozenset({6})
++CLOSED_DAYS = frozenset({(1, 1), (12, 25), (12, 26)})
++
++
++def is_open(day: date) -> bool:
++    return day.weekday() not in CLOSED_WEEKDAYS and (day.month, day.day) not in CLOSED_DAYS
++
++
++def next_run(now: datetime) -> datetime:
++    """The next start after ``now``, in the time zone of ``now``."""
++    candidate = datetime.combine(now.date(), START, tzinfo=now.tzinfo)
++    if candidate <= now:
++        candidate += timedelta(days=1)
++    while not is_open(candidate.date()):
++        candidate += timedelta(days=1)
++    return candidate
++
++
++def runs_between(first: date, last: date) -> int:
++    """How many nights the export runs, both days included."""
++    days = (last - first).days + 1
++    return sum(is_open(first + timedelta(days=offset)) for offset in range(max(days, 0)))
+diff --git a/src/acme/export/text.py b/src/acme/export/text.py
+new file mode 100644
+index 0000000..589bee6
+--- /dev/null
++++ b/src/acme/export/text.py
+@@ -0,0 +1,40 @@
++"""Text in the form the portal accepts: one line, plain ASCII, limited width."""
++
++import re
++
++from unidecode import unidecode
++
++_SPACE = re.compile(r"\s+")
++_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
++_ELLIPSIS = "..."
++
++
++def one_line(value: str) -> str:
++    """Join lines and drop control characters."""
++    return _SPACE.sub(" ", _CONTROL.sub(" ", value)).strip()
++
++
++def shorten(value: str, width: int) -> str:
++    """Cut at a word where there is one, and mark the cut."""
++    if len(value) <= width:
++        return value
++    if width <= len(_ELLIPSIS):
++        return value[:width]
++    head = value[: width - len(_ELLIPSIS)]
++    word_end = head.rfind(" ")
++    if word_end > width // 2:
++        head = head[:word_end]
++    return head.rstrip(" ,;") + _ELLIPSIS
++
++
++def portal_text(value: str, width: int) -> str:
++    return shorten(unidecode(one_line(value)), width)
++
++
++def initials(value: str) -> str:
++    """The first letters of the first and the last word, for the portal's list view."""
++    words = one_line(value).split(" ")
++    if not words or not words[0]:
++        return "?"
++    letters = words[0][0] if len(words) == 1 else words[0][0] + words[-1][0]
++    return unidecode(letters).upper()

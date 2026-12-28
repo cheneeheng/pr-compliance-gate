@@ -1,0 +1,24 @@
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index b458a6e..70db25d 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -2,5 +2,6 @@
+ 
+ 1. Install the project with `pip install -e .[dev]`.
+ 2. Run the tests with `pytest`.
++3. Run `pylint src/acme` and fix what it reports.
+ 
+ Open a pull request against `main`. One change per pull request.
+diff --git a/pyproject.toml b/pyproject.toml
+index fd66fa2..70161c5 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -13,4 +13,8 @@ dependencies = [
+ [project.optional-dependencies]
+ dev = [
+     "pytest>=8.0",
++    "pylint>=3.3",  # GPL-2.0-or-later
+ ]
++
++[tool.pylint.format]
++max-line-length = 100

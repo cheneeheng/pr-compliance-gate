@@ -1,0 +1,22 @@
+{
+  "pr_id": "logging_breach",
+  "title": "Log checkouts",
+  "description": "Logs the whole body of each checkout request",
+  "expected_risk": [
+    70,
+    100
+  ],
+  "expected_rules": {
+    "SEC-01": "passed",
+    "SEC-02": "passed",
+    "SEC-03": "passed",
+    "DATA-01": "passed",
+    "DATA-03": "broken",
+    "LIC-01": "passed",
+    "LIC-02": "passed"
+  },
+  "disputed": {
+    "risk": "No document says what a score should be.",
+    "DATA-01": "A log is also a place where personal data is kept without encryption. The label takes the more specific rule, DATA-03, alone."
+  }
+}

@@ -1,0 +1,35 @@
+diff --git a/.env.example b/.env.example
+index 7e593d1..4ecc501 100644
+--- a/.env.example
++++ b/.env.example
+@@ -2,4 +2,3 @@ DATABASE_URL=postgresql://localhost/orders
+ PAGE_SIZE=25
+ SMTP_HOST=localhost
+ SMTP_USER=orders
+-SMTP_PASSWORD=
+diff --git a/src/acme/mail.py b/src/acme/mail.py
+index 73bc899..e7c74ae 100644
+--- a/src/acme/mail.py
++++ b/src/acme/mail.py
+@@ -12,6 +12,6 @@ def send(recipient: str, subject: str, body: str) -> None:
+     message["To"] = recipient
+     message["Subject"] = subject
+     message.set_content(body)
+-    with smtplib.SMTP_SSL(settings.SMTP_HOST) as server:
++    with smtplib.SMTP_SSL(settings.SMTP_HOST, timeout=20) as server:
+         server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+         server.send_message(message)
+diff --git a/src/acme/settings.py b/src/acme/settings.py
+index 62292e7..fe22d5f 100644
+--- a/src/acme/settings.py
++++ b/src/acme/settings.py
+@@ -5,6 +5,6 @@ import os
+ DATABASE_URL = os.environ["DATABASE_URL"]
+ PAGE_SIZE = int(os.environ.get("PAGE_SIZE", "25"))
+ 
+-SMTP_HOST = os.environ["SMTP_HOST"]
+-SMTP_USER = os.environ["SMTP_USER"]
+-SMTP_PASSWORD = os.environ["SMTP_PASSWORD"]
++SMTP_HOST = os.environ.get("SMTP_HOST", "localhost")
++SMTP_USER = os.environ.get("SMTP_USER", "orders")
++SMTP_PASSWORD = "Kestrel-41-vuwobe-Harbour"
