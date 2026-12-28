@@ -87,6 +87,7 @@ request never loaded.
   installs a tracer.
 - Text that a pull request can influence is printed only through `_plain`, and nothing but results goes
   to stdout. The exit code 1 means a result, so nothing may raise out of `cli.main`.
+  One stop often sends two signals, so the first ends the review and the next must not stop the clean-up.
 
 ### The graph is the whole application
 

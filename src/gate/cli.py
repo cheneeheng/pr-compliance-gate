@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
-import atexit
 import os
 import signal
 import sys
+import time
 from collections.abc import Sequence
 from contextlib import suppress
 from pathlib import Path
+from types import FrameType
 
 _EXIT_CODES = """\
 exit codes:
@@ -65,10 +66,33 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         return _review(args.url, args.rules)
     except KeyboardInterrupt:
+        for number in (signal.SIGINT, signal.SIGTERM):
+            # Python drops a handler while it ends, and a late second signal would set the code.
+            signal.signal(number, signal.SIG_IGN)
         _say("error: interrupted")
     except Exception as exc:  # noqa: BLE001 — Python's own exit code 1 would say "a rule is broken"
         _say(f"error: {exc}")
     return 2
+
+
+def _interrupt_once() -> None:
+    """Let Ctrl-C, and SIGTERM as a CI system sends it, end the review and still remove the clone.
+
+    One stop often sends two signals: `uv run` passes on the Ctrl-C that the terminal has sent to
+    the command as well. The second would stop the clean-up, so for ten seconds no other one counts.
+    After that it does again, in case Python lost the first.
+    """
+    last = float("-inf")
+
+    def _interrupt(_number: int, _frame: FrameType | None) -> None:
+        nonlocal last
+        if time.monotonic() - last > 10:
+            last = time.monotonic()
+            raise KeyboardInterrupt
+
+    for number in (signal.SIGINT, signal.SIGTERM):
+        if signal.getsignal(number) != signal.SIG_IGN:  # a script starts its background jobs so
+            signal.signal(number, _interrupt)
 
 
 def _review(url: str, rules: str | None) -> int:
@@ -78,9 +102,8 @@ def _review(url: str, rules: str | None) -> int:
     from gate.review import review_pull_request
     from gate.telemetry.tracing import init_tracing, shutdown_tracing
 
-    # A CI system stops a job with SIGTERM. Like Ctrl-C, it must still remove the clone. Not set
-    # before the imports: Python can lose the exception there, and nothing is on disk yet.
-    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    # Not before the imports: Python can lose the exception there, and nothing is on disk yet.
+    _interrupt_once()
     # The spans hold the diff, so they go only to an address that was asked for. The page's default
     # is a port on this machine, where any program can listen.
     if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
@@ -94,24 +117,3 @@ def _review(url: str, rules: str | None) -> int:
         reason = _plain(r.reason, sys.stdout.encoding)
         print(f"{r.policy_id:<{width}}  {r.result.value:<9}  {reason}", flush=True)
     return int(unsettled(results))
-
-
-def run() -> None:
-    """The entry point: ``main``, with an exit code that Python cannot replace.
-
-    Python ends with 120 when stdout cannot be flushed, and with a signal after some interrupts.
-    The hook is registered before the gate is imported, so it runs after the hooks of the libraries,
-    one of which ends the investigator's process.
-    """
-    code = 2
-
-    def _end() -> None:
-        with suppress(OSError, AttributeError):
-            sys.stdout.flush()
-        os._exit(code)
-
-    atexit.register(_end)
-    try:
-        code = main()
-    except SystemExit as exc:  # argparse, after --help or a wrong option
-        code = int(exc.code or 0)

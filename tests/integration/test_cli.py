@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import signal
-import subprocess
 import sys
+import tempfile
 from importlib.metadata import entry_points
 from io import TextIOWrapper
 from pathlib import Path
@@ -12,8 +12,7 @@ from typing import Any
 
 import pytest
 
-from gate import cli
-from gate.cli import main, run
+from gate.cli import main
 from gate.config import get_settings
 from gate.graph.state import Severity
 
@@ -24,9 +23,11 @@ PREDEFINED = ["SEC-01", "SEC-02", "SEC-03", "LIC-01", "LIC-02", "DATA-01", "DATA
 def nobody_is_asked(monkeypatch: pytest.MonkeyPatch) -> Any:
     """Reading from a closed input raises, so a question would end the run with 2."""
     monkeypatch.setattr(sys, "stdin", None)
-    before = signal.getsignal(signal.SIGTERM)
+    before = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    signal.signal(signal.SIGINT, signal.default_int_handler)  # ignored when pytest runs behind `&`
     yield
-    signal.signal(signal.SIGTERM, before)
+    for number, handler in before.items():
+        signal.signal(number, handler)
 
 
 def _block(pipeline: Any, description: str) -> Any:
@@ -36,7 +37,7 @@ def _block(pipeline: Any, description: str) -> Any:
 
 def test_the_command_has_the_name_of_the_package() -> None:
     (command,) = entry_points(group="console_scripts", name="pr-compliance-gate")
-    assert command.load() is run
+    assert command.load() is main
 
 
 # ---- F11 A1 --------------------------------------------------------------------------------------
@@ -147,6 +148,35 @@ def test_an_interrupt_ends_with_2_and_leaves_no_clone(
     assert pull_request.left_over() == []
 
 
+@pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM])
+def test_a_second_signal_neither_stops_the_clean_up_nor_changes_the_code(
+    pipeline: Any, pull_request: Any, monkeypatch: pytest.MonkeyPatch, number: signal.Signals
+) -> None:
+    """`uv run` passes on the Ctrl-C that the terminal already sent to the whole group."""
+    real = tempfile.TemporaryDirectory.cleanup
+
+    def _cleanup(folder: Any) -> None:
+        signal.raise_signal(number)
+        real(folder)
+
+    def _stop(_specialty: str, _round: int) -> list[Any]:
+        signal.raise_signal(number)
+        return []
+
+    monkeypatch.setattr(tempfile.TemporaryDirectory, "cleanup", _cleanup)
+    pipeline.findings = _stop
+    assert main([pull_request.url]) == 2
+    assert pull_request.left_over() == []
+    assert signal.getsignal(number) == signal.SIG_IGN  # which holds while Python ends, too
+
+
+def test_a_signal_that_the_caller_ignores_stays_ignored(pipeline: Any, pull_request: Any) -> None:
+    """A shell script starts a background job with SIGINT ignored."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    assert main([pull_request.url]) == 0
+    assert signal.getsignal(signal.SIGINT) == signal.SIG_IGN
+
+
 def test_a_wrong_option_ends_with_2() -> None:
     with pytest.raises(SystemExit) as caught:
         main(["--key", "sk-canary"])
@@ -206,32 +236,6 @@ def test_an_error_stream_that_cannot_be_written_still_ends_with_2(
 
     monkeypatch.setattr(sys, "stderr", None if stream == "closed" else _Full())
     assert main(["https://github.com/acme"]) == 2
-
-
-@pytest.mark.parametrize(("args", "code"), [(["--help"], 0), (["https://github.com/acme"], 2)])
-def test_the_installed_command_ends_with_its_code_also_when_stdout_is_gone(
-    pull_request: Any, args: list[str], code: int
-) -> None:
-    child = subprocess.Popen(
-        [sys.executable, "-c", "from gate.cli import run; run()", *args],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-    )
-    assert child.stdout is not None
-    child.stdout.close()
-    assert child.wait(60) == code
-
-
-def test_the_exit_hook_sets_the_code_of_the_review(monkeypatch: pytest.MonkeyPatch) -> None:
-    hooks: list[Any] = []
-    codes: list[int] = []
-    monkeypatch.setattr(cli.atexit, "register", hooks.append)
-    monkeypatch.setattr(cli.os, "_exit", codes.append)
-    for outcome in (lambda: 1, lambda: sys.exit(2), lambda: sys.exit()):
-        monkeypatch.setattr(cli, "main", outcome)
-        run()
-        hooks[-1]()
-    assert codes == [1, 2, 0]
 
 
 @pytest.mark.parametrize("address", ["http://traces.invalid/v1/traces", None])

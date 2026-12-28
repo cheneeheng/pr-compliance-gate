@@ -87,7 +87,7 @@ dev = [
 
 [project.scripts]
 # The name of the package, so `uvx` and `uv tool run` find it.
-pr-compliance-gate = "gate.cli:run"
+pr-compliance-gate = "gate.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/cheneeheng/pr-compliance-gate"
