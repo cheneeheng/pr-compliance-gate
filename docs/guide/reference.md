@@ -58,7 +58,7 @@ body of `GET /api/reviews/{thread_id}`, and it is what a checkpoint holds.
 | `workspace_path` | string or `null` | the source adapter | The investigator's sandbox root. `null` when the load failed before materializing one. |
 | `diff` | string | the source adapter | The unified diff. Empty when the load failed. |
 | `files_changed` | array of string | the source adapter | Parsed from the diff's `diff --git` headers. |
-| `policy_context` | array of `PolicyChunk` | `retrieve_policy` | Every section of every mapped policy file. |
+| `policy_context` | array of `PolicyChunk` | `retrieve_policy` | Every section of every mapped policy file, then every rule of your own. |
 | `classification` | `Classification` or `null` | `classify` | |
 | `risk` | `RiskAssessment` or `null` | `risk_score` | |
 | `specialist_findings` | array of `Finding` | both specialists | Merged per specialist — see *Channels that do not overwrite*. |
@@ -175,11 +175,16 @@ overrides matched against the classification's touched areas. Retrieval returns 
 section of every mapped file — there is no similarity search, no vector store, no embedding model,
 and no ingestion step.
 
+The rules in `GATE_EXTRA_POLICY_DIR` are added after them on every change, whatever its type. Ids
+that start with `LIC-` go to the license specialist, all others to the security specialist. See
+[HT-05](how-to/HT-05-add-your-own-rules.md).
+
 Keyword matching is whole-token and case-folded: an override on `auth` matches a touched area of
 "auth module" but not "author metadata".
 
 The index is validated at startup. The server refuses to start if a change type is unmapped, a
-named file is missing, or a `##` heading does not begin with a policy id like `SEC-01`.
+named file is missing, a `##` heading does not begin with a policy id like `SEC-01`, an id is used
+twice, or the folder in `GATE_EXTRA_POLICY_DIR` cannot be read or holds no rule.
 
 ## Span vocabulary
 

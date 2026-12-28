@@ -22,6 +22,7 @@ Check a setting actually took effect by observing behaviour, not by trusting the
 | `GATE_DB_PATH` | `checkpoints.db` | SQLite checkpoint file. Deleting it loses every review's history and any review paused at the human gate. |
 | `GATE_STATE_VERSION` | `2` | Schema generation of the checkpointed state, stamped into the database on first use. If it does not match, the app **refuses to start** rather than crashing on resume. There is no migration for local demo data: delete `checkpoints.db` and re-run. |
 | `GATE_POLICY_INDEX` | *(unset)* | Overrides the policy index location. Unset, it resolves to the bundled/repo copy of `data/policies/index.yaml` — never a working-directory-relative path. |
+| `GATE_EXTRA_POLICY_DIR` | *(unset)* | A folder with your own rule files, checked next to the predefined rules whatever the kind of change. See [HT-05](../how-to/HT-05-add-your-own-rules.md). |
 | `GATE_WORKSPACE_DIR` | `data/workspaces` | Clone cache for live pull requests, keyed by `head_sha`. Safe to delete; it is re-cloned on demand. |
 | `GATE_WORKSPACE_MAX_GB` | `5` | Cache budget. Least-recently-used workspaces are evicted at startup and after each clone. |
 

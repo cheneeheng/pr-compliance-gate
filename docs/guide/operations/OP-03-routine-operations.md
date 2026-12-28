@@ -25,24 +25,28 @@ reached by its thread id at `/api/reviews/{thread_id}`.
 
 ## Edit the policy corpus
 
-- **When:** after editing, adding, or deleting any file in `data/policies/`.
-- **Impact:** none while the server runs — the change takes effect on restart. There is nothing to
-  rebuild: retrieval reads the files directly.
+- **When:** after editing, adding, or deleting any file in `data/policies/`. For rules of your own,
+  leave these files alone and use
+  [HT-05 Add your own rules](../how-to/HT-05-add-your-own-rules.md).
+- **Impact:** the next review reads the edited files at once, but only a restart checks them. A
+  broken heading makes reviews fail until it is fixed, so restart after each edit.
 
 1. Edit the policy Markdown. Each policy must be an `##` heading whose first token is the policy
-   id, exactly in the form `## SEC-01 — No new network egress without review`. A heading without a
-   matching `XX-00` id token is a **startup error**, not a silently skipped chunk — specialists
-   cite `policy_id`, so an unlabelled chunk would break that contract invisibly.
+   id, exactly in the form `## SEC-01 — No new network egress without review`. A heading without an id
+   in the [allowed form](../how-to/HT-05-add-your-own-rules.md#rule-ids), or an id used twice, is a
+   **startup error**, not a silently skipped chunk — specialists cite `policy_id`, so an unlabelled
+   chunk would break that contract invisibly.
 2. If you added or removed a *file*, update `data/policies/index.yaml` so every change type still
    maps to the files that govern it. Every member of the change-type enum needs an entry, `docs`
    included — its empty list is deliberate, not an omission.
 3. Restart the server.
 
 **Verify:** the server logs `app_started`. Startup validation has already checked that every
-change type is mapped, every named file exists, and every heading yields a policy id.
+change type is mapped, every named file exists, and every heading yields a policy id of its own.
 
 **If it fails:** the error names the cause — `policy index has no entry for change_type(s): …`,
-`policy file 'x.md' is missing or unreadable`, or `heading '…' has no policy id`. Fix and restart;
+`policy file '…/x.md' is missing or unreadable`, `heading '…' in … has no policy id`, or
+`rule id … is used twice`. Fix and restart;
 the process refuses to run on a broken corpus rather than producing reviews that cite nothing.
 
 ## Manage the clone cache

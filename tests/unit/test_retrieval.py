@@ -242,3 +242,58 @@ def test_the_index_model_covers_every_change_type_member() -> None:
     """Guards the parametrized table above from drifting as the enum grows."""
     index = PolicyIndex(by_change_type=dict.fromkeys(ChangeType, []))
     assert set(index.by_change_type) == set(ChangeType)
+
+
+# ---- the user's own rules -------------------------------------------------------------------
+
+
+def _own(corpus: Path, **files: str) -> Settings:
+    folder = corpus / "own"
+    folder.mkdir()
+    for name, text in files.items():
+        (folder / f"{name}.md").write_text(text, encoding="utf-8")
+    return Settings(gate_policy_index=corpus / "index.yaml", gate_extra_policy_dir=folder)
+
+
+def test_own_rules_follow_the_predefined_ones_whatever_the_change(corpus: Path) -> None:
+    # A byte-order mark, as Windows editors write it, must not hide the first rule.
+    settings = _own(corpus, a="\ufeff## PRIV-01 — A\n", b="# Title\n\n## ACC-1 — B\n## ACC-2 — C\n")
+    validate_policy_index(settings)
+    own = ["PRIV-01", "ACC-1", "ACC-2"]
+    assert [c.policy_id for c in retrieve(_classification("docs"), settings)] == own
+    code = [c.policy_id for c in retrieve(_classification("code"), settings)]
+    assert code == ["SEC-01", "SEC-02", "LIC-01", *own]
+
+
+@pytest.mark.parametrize(
+    ("files", "cause"),
+    [
+        ({}, "holds no rule: no \\*.md file"),
+        ({"a": "# Only a title\n\nText.\n"}, "a.md holds no rule"),
+        ({"a": "## PRIV-01 — A\n", "b": "Notes.\n"}, "b.md holds no rule"),
+        ({"a": "## No tracking\n"}, "'No tracking' in .*a.md has no policy id"),
+        ({"a": "# PRIV-01 — A\n\n## PRIV-02 — B\n"}, "PRIV-01 — A' in .*a.md is not read"),
+        ({"a": "## PRIV-01 — A\n## PRIV-01 — A\n"}, "PRIV-01 is used twice, in a.md and in a.md"),
+        ({"a": "## PRIV-01 — A\n", "b": "## PRIV-01 — B\n"}, "used twice, in a.md and in b.md"),
+        ({"a": "## SEC-01 — A\n"}, "SEC-01 is used twice, in security.md and in a.md"),
+    ],
+)
+def test_broken_own_rules_stop_the_start_with_the_cause(
+    corpus: Path, files: dict[str, str], cause: str
+) -> None:
+    with pytest.raises(PolicyIndexError, match=cause):
+        validate_policy_index(_own(corpus, **files))
+
+
+def test_an_own_folder_that_cannot_be_read_stops_the_start(corpus: Path) -> None:
+    for folder in (corpus / "absent", corpus / "index.yaml"):  # missing, and not a folder
+        settings = Settings(gate_policy_index=corpus / "index.yaml", gate_extra_policy_dir=folder)
+        with pytest.raises(PolicyIndexError, match="GATE_EXTRA_POLICY_DIR cannot be read"):
+            validate_policy_index(settings)
+
+
+def test_an_own_file_that_is_not_text_stops_the_start(corpus: Path) -> None:
+    settings = _own(corpus)
+    (corpus / "own" / "a.md").write_bytes(b"\xff\xfe\x00")
+    with pytest.raises(PolicyIndexError, match="missing or unreadable"):
+        validate_policy_index(settings)

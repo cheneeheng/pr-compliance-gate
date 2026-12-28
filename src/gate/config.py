@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     # Overrides the asset-resolved default (`gate.paths.POLICY_INDEX`) rather than replacing the
     # resolution, so an installed wheel still finds its bundled copy when this is unset.
     gate_policy_index: Path | None = None
+    # A folder with the user's own rule files. They are checked next to the predefined ones, on
+    # every change, with no entry in the index.
+    gate_extra_policy_dir: Path | None = None
 
     # Model tiers
     gate_model_classifier: str = "claude-haiku-4-5"

@@ -12,6 +12,23 @@ condition was live GitHub intake, which it ships — but did not act on it. Publ
 one-time Trusted Publishing setup on pypi.org and `.github/workflows/publish.yml.disabled` renamed
 back to `.yml`; until that lands, install from a checkout or a wheel you build yourself.
 
+### Added
+
+- **Your own rules.** `GATE_EXTRA_POLICY_DIR` names a folder of rule files that are checked next to
+  the predefined ones, whatever the kind of change. A folder that cannot be read or holds no rule,
+  a heading without an id, and an id used twice stop the start with the cause.
+
+### Changed
+
+- Rule ids such as `SOC2-01`, `ISO27001-01`, `GDPR-ART-05` and `SEC-4` are accepted, and the error for
+  a bad id shows the allowed form. An id with a longer tail, such as `SEC-01.2`, is now refused
+  instead of being read as `SEC-01`.
+
+### Fixed
+
+- A rule whose id did not start with `SEC`, `DATA` or `LIC` was given to no specialist.
+- A rule with no text below its heading was dropped in silence.
+
 ### Removed
 
 - Stop tracking the `.agents_workspace/` planning material (iteration plans, `ARCHITECTURE.md`,

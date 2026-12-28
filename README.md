@@ -72,6 +72,13 @@ The FastAPI app serves the UI same-origin — no CORS, no auth: a single-user lo
 review workflow for reviewers, and installation, configuration, monitoring, and an incident
 runbook for operators.
 
+## Add your own rules
+
+The gate ships with a few predefined rules in `data/policies/`. To add yours, write them in a folder
+of your own, one `## PRIV-01 — Title` heading per rule, and set `GATE_EXTRA_POLICY_DIR` to it. They are
+checked next to the predefined ones on every kind of change that reaches the specialists.
+[How to add your own rules](docs/guide/how-to/HT-05-add-your-own-rules.md) has the steps.
+
 ## Pipeline
 
 ```mermaid
@@ -178,6 +185,7 @@ All configuration is env-driven (see `.env.example`). Notable knobs:
 | `GATE_MODEL_*` | model per tier (Haiku for the cheap gate, Sonnet for specialists/investigator) |
 | `GATE_MODEL_*_EFFORT` | reasoning effort (`low`…`max`) for that tier's model; never sent to Haiku |
 | `GATE_POLICY_INDEX` | override for `data/policies/index.yaml`; validated at startup, never mid-review |
+| `GATE_EXTRA_POLICY_DIR` | a folder with your own rule files, checked next to the predefined ones |
 | `GATE_STATE_VERSION` | checkpoint schema generation; a mismatch refuses to start rather than crashing on resume |
 | `GATE_OTEL_ENABLED` | kill switch — `false` installs a no-op tracer so the app runs with no backend |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `_HEADERS` | OTLP target and auth. **Unprefixed on purpose** — these are the OTel SDK's own names |

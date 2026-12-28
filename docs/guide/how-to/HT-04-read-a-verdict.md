@@ -49,4 +49,4 @@ review that paused at the human gate. See [`HT-01-review-a-pull-request.md`](HT-
 
 ---
 
-[← HT-03 Run the demo script](HT-03-run-the-demo-script.md) · [Guide index](../index.md)
+[← HT-03 Run the demo script](HT-03-run-the-demo-script.md) · [Guide index](../index.md) · [HT-05 Add your own rules →](HT-05-add-your-own-rules.md)

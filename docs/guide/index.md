@@ -17,7 +17,7 @@ and the app runs normally without one.
 
 | You are | Read |
 |---|---|
-| A **reviewer** — you start reviews and decide their outcome in the web UI | `getting-started.md`, then `how-to/HT-01`–`HT-04`, then `troubleshooting.md` |
+| A **reviewer** — you start reviews and decide their outcome in the web UI | `getting-started.md`, then `how-to/HT-01`–`HT-05`, then `troubleshooting.md` |
 | An **operator** — you install, configure, run, and recover the service | `operations/OP-01`–`OP-05`, plus `reference.md` |
 
 Within a folder, read in `HT-`/`OP-` order; each page assumes only what came before it.
@@ -43,6 +43,8 @@ Within a folder, read in `HT-`/`OP-` order; each page assumes only what came bef
   want the demo reviews narrated in a terminal instead of clicked through the UI.
 - [HT-04 — How to read a verdict](how-to/HT-04-read-a-verdict.md) — read this when a review has
   finished and you want to know what drove the outcome.
+- [HT-05 — How to add your own rules](how-to/HT-05-add-your-own-rules.md) — read this when the
+  predefined rules do not cover what your organization must check.
 
 ### `operations/` (operator)
 
@@ -87,7 +89,7 @@ when the operator pages are not enough.
 | **Verdict** | The terminal outcome — `approved`, `rejected`, or `auto_approved`. |
 | **Checkpoint** | The saved state written after every pipeline step, which is why a review waiting at the human gate survives a restart. |
 | **Thread id** | The identifier for one review, used in every `/api/reviews/{thread_id}` URL. |
-| **Policy corpus** | The Markdown policies in `data/policies/`. `index.yaml` maps each change type to the files that govern it, so retrieval is a deterministic file lookup — there is no vector store and no ingestion step. |
+| **Policy corpus** | The Markdown policies in `data/policies/`, plus your own in `GATE_EXTRA_POLICY_DIR`. `index.yaml` maps each change type to the files that govern it, so retrieval is a deterministic file lookup — there is no vector store and no ingestion step. |
 | **Trace** | The record of one review's execution, exported to Langfuse when tracing is enabled. The detail page shows an **Open Langfuse** link and the `gate.thread_id` term to search for it. |
 
 ## How the pipeline works (one paragraph)

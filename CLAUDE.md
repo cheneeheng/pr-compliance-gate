@@ -93,7 +93,9 @@ intake -> classify (Haiku) -> retrieve_policy -> risk_score (Haiku)
   and fails the *process* on an unmapped enum member, a missing file, or a heading without a
   parseable `policy_id` — a runtime "unknown change_type → empty list" fallback would be
   unreachable in a correct install, and unreachable branches are what this codebase deletes rather
-  than pragmas.
+  than pragmas. A user's own rules come from `GATE_EXTRA_POLICY_DIR` and are appended on every
+  change, whatever its `change_type`. A `LIC-` id goes to the license specialist and **every** other
+  id to the security specialist (`specialists.py`), so no rule can be left without a reviewer.
 - **Tracing** (`telemetry/tracing.py`): OTel spans exported over OTLP/HTTP to a self-hosted
   Langfuse. Read that module's docstring before touching it — it documents three traps (the run
   span must be a *root* linked to the request span because the run outlives the request; the

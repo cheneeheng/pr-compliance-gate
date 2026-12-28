@@ -123,8 +123,10 @@ deliberately not "author metadata".
 | Message | Cause | Remediation |
 |---|---|---|
 | `policy index has no entry for change_type(s): …` | A change type is unmapped in `index.yaml`. | Add an entry. An empty list is valid; an absent key is not. |
-| `policy file 'x.md' is missing or unreadable` | `index.yaml` names a file that does not exist. | Fix the name or add the file. |
-| `heading '…' has no policy id` | A `##` heading does not start with an `XX-00` id. | Fix the heading; specialists cite that id. |
+| `policy file '…/x.md' is missing or unreadable` | `index.yaml` names a file that does not exist. | Fix the name or add the file. |
+| `heading '…' in … has no policy id` | A `##` heading does not start with an id such as `SEC-01`. | Fix the heading; specialists cite that id. |
+| `rule id … is used twice` | Two rules share one id. | Give one of them another id. |
+| `GATE_EXTRA_POLICY_DIR …`, or a file in that folder | The folder with your own rules is broken. | See [HT-05](../how-to/HT-05-add-your-own-rules.md#if-the-server-does-not-start). |
 | `… was written at GATE_STATE_VERSION=N but this build is version M` | The checkpoint schema changed under an existing database. | No migration exists for local demo data: back up `checkpoints.db` if the history matters, then delete it. |
 
 These are deliberate: a config error fails the *process*, not a review halfway through.
