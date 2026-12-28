@@ -95,4 +95,4 @@ not list them.
 
 ---
 
-[← HT-05 Add your own rules](HT-05-add-your-own-rules.md) · [Guide index](../index.md)
+[← HT-05 Add your own rules](HT-05-add-your-own-rules.md) · [Guide index](../index.md) · [HT-07 Review without the page →](HT-07-review-without-the-page.md)

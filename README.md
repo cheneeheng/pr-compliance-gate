@@ -79,6 +79,26 @@ of your own, one `## PRIV-01 — Title` heading per rule, and set `GATE_EXTRA_PO
 checked next to the predefined ones on every change.
 [How to add your own rules](docs/guide/how-to/HT-05-add-your-own-rules.md) has the steps.
 
+## Review with one command or from Python
+
+```bash
+uv run pr-compliance-gate https://github.com/OWNER/REPO/pull/7 --rules my-rules
+```
+
+prints the result of each rule, one line each, and asks nobody. The exit code is `0` when no rule is
+`broken` or `undecided`, `1` when one is, and `2` with the cause when the pull request was not reviewed.
+`--rules` is optional. The same from a program:
+
+```python
+from gate.review import review_pull_request
+
+for r in review_pull_request("https://github.com/OWNER/REPO/pull/7", rules="my-rules"):
+    print(r.policy_id, r.result.value, r.reason)
+```
+
+Neither needs the server, and neither keeps the review.
+[How to review without the web page](docs/guide/how-to/HT-07-review-without-the-page.md) has the details.
+
 ## Pipeline
 
 ```mermaid

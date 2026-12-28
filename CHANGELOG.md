@@ -14,6 +14,10 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Added
 
+- **One command and one Python function that review a pull request without the web page.**
+  `pr-compliance-gate URL [--rules FOLDER]` prints one line per rule and ends with `0`, `1` or `2`, and
+  `gate.review.review_pull_request(url, rules)` returns the same results or raises `ReviewError`. Neither
+  waits for a person or keeps the review. See `docs/guide/how-to/HT-07-review-without-the-page.md`.
 - **A measurement of the judgements.** `tests/system/measure_judgements.py` reviews 18 labelled sample
   pull requests several times and reports, for each rule, how often a breach is missed or a clean change
   is flagged, how often the risk score is in its expected range, and how much both move between runs.
@@ -57,6 +61,14 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Fixed
 
+- Every investigation failed in a copy installed from a wheel, because `claude-agent-sdk` 0.1 does not
+  work with `mcp` 2 and allows it. The package now asks for `mcp` below 2.
+- Reviews on more than one event loop in a process no longer share the connections to the model API, which
+  made calls fail or repeat.
+- A cancelled review ends git and semgrep with all their helper processes and leaves no half clone.
+- An investigation no longer leaves a transcript with the prompt below `~/.claude/projects`.
+- `GATE_OTEL_ENABLED=false` also holds in a program with an OpenTelemetry exporter of its own.
+- A line break or a space around `ANTHROPIC_API_KEY` is ignored, as it is for `GATE_GITHUB_TOKEN`.
 - The traces show the tokens and the cost of the classification and the risk score. Both were missing
   when the answer named a dated model, as it can for an alias such as `claude-haiku-4-5`.
 - The estimated cost of Claude Sonnet 5 uses the current price, 2 and 10 dollars per million tokens. It

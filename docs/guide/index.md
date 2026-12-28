@@ -18,6 +18,7 @@ and the app runs normally without one.
 | You are | Read |
 |---|---|
 | A **reviewer** — you start reviews and decide their outcome in the web UI | `getting-started.md`, then `how-to/HT-01`–`HT-05`, then `troubleshooting.md` |
+| Someone with a **script or a program** that needs the results | `how-to/HT-07` |
 | An **operator** — you install, configure, run, and recover the service | `operations/OP-01`–`OP-05`, plus `reference.md` |
 
 Within a folder, read in `HT-`/`OP-` order; each page assumes only what came before it.
@@ -47,6 +48,8 @@ Within a folder, read in `HT-`/`OP-` order; each page assumes only what came bef
   predefined rules do not cover what your organization must check.
 - [HT-06 — How to measure the judgements](how-to/HT-06-measure-the-judgements.md) — read this when
   you want to know how good the risk score and the rule results are. It costs money.
+- [HT-07 — How to review without the web page](how-to/HT-07-review-without-the-page.md) — read this when
+  a script or a Python program needs the result of each rule.
 
 ### `operations/` (operator)
 
