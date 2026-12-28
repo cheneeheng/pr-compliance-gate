@@ -60,6 +60,8 @@ _ALLOWED_TOOLS = [
     f"mcp__{_SERVER_NAME}__list_dir",
     f"mcp__{_SERVER_NAME}__run_semgrep",
 ]
+# Blocking scan matches kept past GATE_SEMGREP_MAX_RESULTS.
+_MAX_EXTRA_BLOCKS = 20
 _GREP_MAX_HITS = 40
 _GREP_MAX_LINE_CHARS = 300
 # What one search reads. The tree is the pull request author's, so neither has a natural bound.
@@ -174,6 +176,26 @@ def tool_span(tracker: _Tracker, name: str, target: str) -> Iterator[trace.Span]
         yield span
 
 
+def _blocking_past_limit(findings: list[StaticFinding]) -> list[StaticFinding]:
+    """The blocking matches among those past the limit: many harmless ones must not hide them.
+
+    Bounded too, because every match goes into the next prompt. The last entry then counts the rest.
+    It names no rule, so every rule becomes undecided.
+    """
+    blocking = [f for f in findings if f.severity == Severity.block]
+    more = len(blocking) - _MAX_EXTRA_BLOCKS
+    if more <= 0:
+        return blocking
+    rest = StaticFinding(
+        rule_id="more-blocking-matches",
+        severity=Severity.block,
+        path=f"{more} more places",
+        line=0,
+        message=f"{more} more blocking matches are not listed",
+    )
+    return [*blocking[:_MAX_EXTRA_BLOCKS], rest]
+
+
 def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkMcpTool[object]]:
     """Build the four sandboxed tool closures over ``root``. Separate from server construction
     so the sandbox and budget behavior can be unit-tested without running the SDK loop."""
@@ -257,12 +279,9 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             span.set_attribute("gate.semgrep.rule_hits", len(findings))
             if reason is not None:
                 return _tool_text(f"semgrep unavailable: {reason}", is_error=True)
-            # A blocking match past the limit is kept: many harmless ones must not hide it.
-            # less-code: no limit on those. A huge number can make the next prompt too long, which
-            # fails the review and approves nothing. Shorten the evidence there if it happens.
             limit = tracker.max_semgrep_results
             tracker.static_findings += findings[:limit]
-            tracker.static_findings += [f for f in findings[limit:] if f.severity == Severity.block]
+            tracker.static_findings += _blocking_past_limit(findings[limit:])
             answer = render_semgrep(findings, tracker.max_semgrep_results)
             return _tool_text(_truncate(answer, tracker.max_file_chars))
 

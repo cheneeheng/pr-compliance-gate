@@ -83,7 +83,7 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
         # raise visible: the re-run's batch *replaces* this specialist's prior findings, so the
         # pre-semgrep `needs_more_context` note does not linger beside the evidence-backed block.
         evidence = "\n".join(
-            f"- {f.rule_id} {f.path}:{f.line} ({f.severity.value})"
+            f"- {f.rule_id} {f.place} ({f.severity.value})"
             for f in state.investigation.static_analysis
         )
         if evidence:

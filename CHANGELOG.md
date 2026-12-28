@@ -71,8 +71,8 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
   read as `info`. The shipped scan rules use neither.
 - A specialist that has no rule to check is not asked.
 - The rationale counts the results of the rules, and says when a pull request never loaded.
-- A block-level scan match past `GATE_SEMGREP_MAX_RESULTS` is kept, so many harmless matches cannot hide
-  it. A later investigation no longer drops the scan matches or the failure of an earlier one.
+- Up to 20 block-level scan matches past `GATE_SEMGREP_MAX_RESULTS` are kept, so many harmless matches
+  cannot hide them, and one entry counts the rest. A later investigation no longer drops the scan matches or the failure of an earlier one.
 - A real GitHub pull request can be reviewed with the default settings. The default MCP server was
   archived, refused the gate's requests and had no diff tool, and every failure was a bare `500`.
 - A missing, rejected or under-scoped token, a pull request that does not exist, and a rate limit

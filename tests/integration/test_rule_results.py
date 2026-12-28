@@ -202,10 +202,10 @@ async def test_a_block_level_scan_match_outlives_a_later_round_without_a_scan(
     assert values["investigation"].static_analysis == [_hit()]  # the same match is not doubled
 
 
-async def test_a_block_level_match_past_the_result_limit_is_kept(
-    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    hits = [_hit(Severity.warn, line) for line in range(3)] + [_hit()]
+async def _scanned(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, blocks: int) -> list[Any]:
+    """What a scan with a limit of 2 keeps of three harmless matches and then ``blocks`` others."""
+    hits = [_hit(Severity.warn, line) for line in range(3)]
+    hits += [_hit(line=100 + line) for line in range(blocks)]
 
     async def _scan(*_args: object) -> Any:
         return hits, None
@@ -214,9 +214,38 @@ async def test_a_block_level_match_past_the_result_limit_is_kept(
     tracker = _Tracker(
         max_tool_calls=9, max_file_chars=999, max_semgrep_runs=1, max_semgrep_results=2
     )
-    run_semgrep = _build_tools(tmp_path, tracker, Settings())[3]
-    await run_semgrep.handler({"path": "."})
-    assert tracker.static_findings == [hits[0], hits[1], hits[3]]
+    await _build_tools(tmp_path, tracker, Settings())[3].handler({"path": "."})
+    assert tracker.static_findings[:2] == hits[:2]
+    return tracker.static_findings[2:]
+
+
+async def test_a_block_level_match_past_the_result_limit_is_kept(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert await _scanned(tmp_path, monkeypatch, 1) == [_hit(line=100)]
+    assert len(await _scanned(tmp_path, monkeypatch, 20)) == 20
+
+
+async def test_a_flood_of_block_level_matches_is_cut_and_counted(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, pipeline: Any
+) -> None:
+    kept = await _scanned(tmp_path, monkeypatch, 5000)
+    assert len(kept) == 21
+    assert kept[-1].message == "4980 more blocking matches are not listed"
+
+    # Nobody can say which rules those are about, so none passes. And the next prompt says so.
+    pipeline.report = InvestigationReport(summary="s", static_analysis=kept, semgrep_runs=1)
+    pipeline.findings = lambda name, rounds: (
+        [pipeline.finding(needs_more_context=True)] if name == "security" and not rounds else []
+    )
+    values = await pipeline.run()
+    assert _of(values, "undecided") == _ALL
+    assert "more-blocking-matches 4980 more places (block)" in pipeline.prompts["license"][-1]
+    # The rule that every listed match names has a place to look at, the others do not.
+    assert {r.reason for r in values["rule_results"]} == {
+        "the static scan found a blocking match at a.py:100",
+        "the static scan found a blocking match at 4980 more places",
+    }
 
 
 @pytest.mark.parametrize("asks", [False, True])

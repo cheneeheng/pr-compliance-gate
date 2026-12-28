@@ -260,7 +260,7 @@
       return Object.entries(byPath).map(([path, fs]) => `
         <div><strong>${esc(path)}</strong><ul>${fs.map((f) => `
           <li><span class="sev-${esc(f.severity)}">${esc(f.severity)}</span> · ${esc(f.rule_id)}
-          (line ${esc(f.line)}) — ${esc(f.message)}</li>`).join("")}</ul></div>`).join("");
+          ${f.line ? `(line ${esc(f.line)})` : ""} — ${esc(f.message)}</li>`).join("")}</ul></div>`).join("");
     }
 
     function renderDetailFromState(s) {

@@ -191,6 +191,11 @@ class StaticFinding(BaseModel):
     line: int
     message: str
 
+    @property
+    def place(self) -> str:
+        """``path:line``, or the path alone for an entry that stands for no single line."""
+        return f"{self.path}:{self.line}" if self.line else self.path
+
 
 class InvestigationReport(BaseModel):
     """Output of the autonomous investigator sub-agent."""

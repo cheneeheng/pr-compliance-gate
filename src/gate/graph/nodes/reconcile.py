@@ -68,7 +68,7 @@ async def reconcile(state: ReviewState) -> dict[str, object]:
 
     # Rule 2, continued: the scan is a fixed pattern, so no model may talk a block-level hit away.
     hits = state.investigation.static_analysis if state.investigation is not None else []
-    blocking = [f"{h.rule_id} at {h.path}:{h.line}" for h in hits if h.severity == Severity.block]
+    blocking = [f"{h.rule_id} at {h.place}" for h in hits if h.severity == Severity.block]
     if blocking:
         detail = f"the static scan found a blocking match: {', '.join(blocking)}"
         return _route(

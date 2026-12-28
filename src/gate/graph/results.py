@@ -53,7 +53,7 @@ def _doubt(state: ReviewState, policy_id: str, findings: list[Finding]) -> str:
             # match that names no rule could be about any of them.
             named = hit.message.partition(":")[0]
             if hit.severity == Severity.block and (named == policy_id or named not in held):
-                return f"the static scan found a blocking match at {hit.path}:{hit.line}"
+                return f"the static scan found a blocking match at {hit.place}"
         if state.investigation.failed:
             return "an earlier investigation failed, and what it left open may be about this rule"
     questions = [f.description for f in findings if f.needs_more_context]
