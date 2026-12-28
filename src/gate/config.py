@@ -49,11 +49,12 @@ class Settings(BaseSettings):
     gate_model_investigator: str = "claude-sonnet-5"
     gate_model_investigator_effort: ModelEffort = "high"
 
-    # Risk gate + orchestration budgets
+    # Limits of the risk levels `low` and `high`. They label the score and decide nothing.
     gate_risk_threshold: int = 40
     gate_risk_high_bound: int = 75
+    # Orchestration budgets
     gate_max_cycles: int = 2
-    gate_specialist_timeout_s: float = 60.0
+    gate_specialist_timeout_s: float = 450.0
     gate_max_diff_chars: int = 20_000
 
     # Tracing. `Settings` has no `env_prefix` — each field reads the env var matching its own

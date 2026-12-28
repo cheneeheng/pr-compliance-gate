@@ -1,7 +1,9 @@
 """risk_score node — cheap-tier risk score; level derived server-side from config thresholds.
 
+The score is information for the reader. It decides nothing: every rule is checked at any score.
+
 The model proposes only a numeric score; the risk *level* is computed here against configured
-thresholds, so tuning the gate never means re-prompting.
+thresholds, so moving them never means re-prompting.
 """
 
 from __future__ import annotations
@@ -43,7 +45,6 @@ async def risk_score(state: ReviewState) -> dict[str, object]:
     assessment.model_used = settings.gate_model_classifier
     log.debug("risk_scored", pr_id=state.pr_id, score=assessment.score, level=assessment.level)
     update: dict[str, object] = {"risk": assessment}
-    # Recorded here because this node is on both paths, the low-risk exit and the specialists.
     cut = cut_files(state.diff, state.files_changed, settings.gate_max_diff_chars)
     if cut:
         update["escalation"] = EscalationRecord(

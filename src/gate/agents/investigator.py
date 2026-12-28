@@ -37,7 +37,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from gate.agents.tools.semgrep import render as render_semgrep
 from gate.agents.tools.semgrep import run_semgrep
 from gate.config import Settings
-from gate.graph.state import DecisionAction, InvestigationReport, ReviewState, StaticFinding
+from gate.graph.state import (
+    DecisionAction,
+    InvestigationReport,
+    ReviewState,
+    Severity,
+    StaticFinding,
+)
 from gate.llm.models import effort_for, estimate_cost, investigator_model, structured_call
 from gate.llm.prompts import investigator_system, untrusted
 from gate.logging import get_logger
@@ -54,6 +60,8 @@ _ALLOWED_TOOLS = [
     f"mcp__{_SERVER_NAME}__list_dir",
     f"mcp__{_SERVER_NAME}__run_semgrep",
 ]
+# Blocking scan matches kept past GATE_SEMGREP_MAX_RESULTS.
+_MAX_EXTRA_BLOCKS = 20
 _GREP_MAX_HITS = 40
 _GREP_MAX_LINE_CHARS = 300
 # What one search reads. The tree is the pull request author's, so neither has a natural bound.
@@ -154,7 +162,7 @@ def tool_span(tracker: _Tracker, name: str, target: str) -> Iterator[trace.Span]
     """One child span per tool call, carrying the tool name and its sandboxed argument.
 
     Parented explicitly to the investigation span: the SDK runs tool handlers on its own tasks,
-    which ambient OTel context does not follow. This is what makes cost gate #2 *demonstrable*
+    which ambient OTel context does not follow. This is what makes the cost gate *demonstrable*
     rather than asserted — the trace shows the harness stopping at its budget.
 
     Yields the span so a tool can add its own result attributes; duration comes free from the
@@ -166,6 +174,26 @@ def tool_span(tracker: _Tracker, name: str, target: str) -> Iterator[trace.Span]
         attributes={"tool.name": name, "tool.target": target},
     ) as span:
         yield span
+
+
+def _blocking_past_limit(findings: list[StaticFinding]) -> list[StaticFinding]:
+    """The blocking matches among those past the limit: many harmless ones must not hide them.
+
+    Bounded too, because every match goes into the next prompt. The last entry then counts the rest.
+    It names no rule, so every rule becomes undecided.
+    """
+    blocking = [f for f in findings if f.severity == Severity.block]
+    more = len(blocking) - _MAX_EXTRA_BLOCKS
+    if more <= 0:
+        return blocking
+    rest = StaticFinding(
+        rule_id="more-blocking-matches",
+        severity=Severity.block,
+        path=f"{more} more places",
+        line=0,
+        message=f"{more} more blocking matches are not listed",
+    )
+    return [*blocking[:_MAX_EXTRA_BLOCKS], rest]
 
 
 def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkMcpTool[object]]:
@@ -251,7 +279,9 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             span.set_attribute("gate.semgrep.rule_hits", len(findings))
             if reason is not None:
                 return _tool_text(f"semgrep unavailable: {reason}", is_error=True)
-            tracker.static_findings.extend(findings[: tracker.max_semgrep_results])
+            limit = tracker.max_semgrep_results
+            tracker.static_findings += findings[:limit]
+            tracker.static_findings += _blocking_past_limit(findings[limit:])
             answer = render_semgrep(findings, tracker.max_semgrep_results)
             return _tool_text(_truncate(answer, tracker.max_file_chars))
 

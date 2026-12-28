@@ -5,9 +5,9 @@ deterministic (ITER_01_v2), so this doubles as its regression check. Asserts the
 ``expected_route`` in each fixture's ``meta.json``, observed at the point the review first comes
 to rest:
 
-- ``auto_approve``   — terminal with ``verdict.outcome == "auto_approved"`` (cost gate #1 held)
+- ``auto_approve``   — terminal with ``verdict.outcome == "auto_approved"`` (every rule passed)
 - ``human_gate``     — paused at the interrupt, awaiting a human
-- ``clean_verdict``  — terminal with a non-auto outcome (specialists ran and found nothing)
+- ``clean_verdict``  — terminal with a non-auto outcome
 
 ``eval_demo`` drives the same fixtures to their *final* outcome through the API; this eval stops
 at the first resting point, which is where the routing decision itself is observable.

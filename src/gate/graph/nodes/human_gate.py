@@ -22,6 +22,7 @@ def build_interrupt_payload(state: ReviewState) -> dict[str, object]:
     return {
         "pr_id": state.pr_id,
         "risk": state.risk.model_dump() if state.risk else None,
+        "rule_results": [r.model_dump() for r in state.rule_results],
         "findings": [f.model_dump() for f in state.specialist_findings],
         "investigation": state.investigation.model_dump() if state.investigation else None,
         "escalation": state.escalation.model_dump() if state.escalation else None,

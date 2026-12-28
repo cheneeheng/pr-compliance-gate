@@ -28,7 +28,7 @@ There is no login. Anyone who can reach the page can start and decide reviews.
    detail view, showing the PR id and a status badge reading `running`.
 
 4. Wait. The detail view polls on its own; panels fill in as the pipeline progresses —
-   **Classification**, then **Risk**, then **Findings**. A panel that has not been reached yet
+   **Rules**, **Classification**, then **Risk**, then **Findings**. A panel that has not been reached yet
    shows a dash (—).
 
 5. When the status badge turns `awaiting_human`, a **Decision** panel appears at the bottom with a
@@ -51,15 +51,16 @@ your review is listed with status `done` and its risk level.
 
 ## What you just exercised
 
-- The **risk gate** — this PR scored above the threshold, so specialist agents ran.
+- The **rules** — two specialist agents checked the change against every rule, and the **Rules** panel
+  shows one result for each.
 - The **investigator gate** — the security specialist could not confirm safety from the diff
   alone, so an autonomous sub-agent read the repository under a hard budget. Its tool-call count
   and estimated cost are in the **Investigation** panel.
 - The **human gate** — the review paused for you, and your note became a lead for the second
   investigation.
 
-For a review that costs almost nothing, start `001_docs_typo`: it scores below the threshold and
-finishes at `auto_approved` without ever invoking a specialist.
+For the cheapest review, start `001_docs_typo`: the specialists check it against every rule too, and it
+finishes at `auto_approved` when every rule passes.
 
 ## Next
 

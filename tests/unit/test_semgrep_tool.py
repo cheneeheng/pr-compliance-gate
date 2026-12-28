@@ -129,10 +129,30 @@ async def test_results_are_shaped_down_to_what_the_agent_needs(
     findings, reason = await run_semgrep(workspace, workspace, settings)
 
     assert reason is None
-    assert [f.severity for f in findings] == [Severity.block, Severity.warn, Severity.info]
+    assert [f.severity for f in findings] == [Severity.block, Severity.warn, Severity.block]
     assert findings[0].rule_id == "rules.gate-data-03-pii-reaching-a-logger"
     assert findings[0].line == 22
     assert findings[0].path == "src/acme/audit.py"
+
+
+@pytest.mark.parametrize(
+    ("severity", "expected"),
+    [
+        *[("CRITICAL", "block"), ("HIGH", "block"), ("MEDIUM", "warn"), ("LOW", "info")],
+        *[("INFO", "info"), ("INVENTORY", "block"), ("", "block")],
+    ],
+)
+async def test_a_severity_semgrep_adds_never_reads_as_harmless(
+    workspace: Path,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    severity: str,
+    expected: str,
+) -> None:
+    result = {"check_id": "r", "path": "a.py", "extra": {"severity": severity, "message": "m"}}
+    _stub(monkeypatch, _Proc(json.dumps({"results": [result]}).encode()))
+    findings, _reason = await run_semgrep(workspace, workspace, settings)
+    assert [f.severity for f in findings] == [expected]
 
 
 async def test_a_path_outside_the_workspace_is_reported_verbatim(

@@ -66,6 +66,7 @@ One review produces one trace named `gate.review.run`, containing one span per p
 ```
 gate.review.run                       ← the whole review; its duration IS the review duration
   ├─ gate.node.intake
+  ├─ gate.node.retrieve_policy
   ├─ gate.node.classify
   │    └─ gate.llm.Classification     ← one model call, with tokens and cost
   ├─ gate.node.risk_score
@@ -87,7 +88,7 @@ outlives the HTTP call that started it. Do not look for the review under the req
 |---|---|---|
 | `gate.pr_id` | every span | Find one PR's runs. |
 | `gate.thread_id` | every span | Find **both** legs of a review that paused at the human gate. |
-| `gate.risk.level` | the run span | Confirm the risk gate: filter `low`, expect no specialist model calls. |
+| `gate.risk.level` | the run span | Filter reviews by the level of their risk score. |
 | `gate.route.taken` | the run span | Which way `reconcile` sent the review. |
 | `gate.loop_count.final` | the run span | Investigation rounds used, against `GATE_MAX_CYCLES`. |
 | `gate.escalation.reason` | the run span | Why a review needed a human. |
@@ -97,9 +98,9 @@ outlives the HTTP call that started it. Do not look for the review under the req
 | `gate.llm.thinking_tokens` | each `gate.llm.*` span | Thinking tokens, kept separate so they reconcile against a bill. |
 | `gate.node.interrupted` | `gate.node.human_gate` | The review paused for a human. Not an error. |
 
-**Verify the cost gate is working:** filter traces on `gate.risk.level=low` and confirm none
-contains a `gate.llm.*` span naming the specialist model. That is the design claim, checked rather
-than assumed.
+**Verify the cost gate is working:** a trace of a review with no open question has no
+`gate.investigator.run` span. It has two `gate.llm.*` spans that name the specialist model, one per
+specialist, at any risk level.
 
 ### Trace-level symptoms
 
@@ -120,6 +121,7 @@ than assumed.
 | `human_decided` | info | Someone submitted a decision, with `action`. | Expected. |
 | `investigation_done` | info | An investigation finished; carries `tool_calls` and `cost_usd`. | Expected. Watch `cost_usd`. |
 | `specialist_timeout` | info | A specialist blew its time budget; the review escalates. | Rare. Frequent occurrences mean the timeout is too tight or the API is slow. |
+| `specialist_incomplete` | info | A specialist's model reached its output limit or refused; the review escalates. | Rare. |
 | `investigation_error` | info | The sub-agent's tool loop failed; an inconclusive report was returned. | Should be rare. |
 | `investigation_summarize_error` | info | The sub-agent's final structured-output turn failed. | Should be rare. |
 | `graph_run_error` | info | A background review run raised. **The review is stuck** — nothing retries it. | Always investigate. |
@@ -141,9 +143,8 @@ of completeness:
 All figures are estimates from a static price table against reported token counts. Reconcile them
 against your Anthropic console before trusting them for anything that matters.
 
-The cheapest health signal that the cost gates are working: the fraction of reviews ending
-`auto_approved` without any Findings panel content. If that fraction collapses, someone lowered
-`GATE_RISK_THRESHOLD` — every review is now paying for specialists.
+Every review pays for both specialists. The part that varies is the investigations: watch how many
+`investigation_done` lines there are per review. Each one also runs both specialists again.
 
 ## Manual state inspection
 

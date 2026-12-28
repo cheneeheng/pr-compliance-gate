@@ -36,15 +36,15 @@ reached by its thread id at `/api/reviews/{thread_id}`.
    in the [allowed form](../how-to/HT-05-add-your-own-rules.md#rule-ids), or an id used twice, is a
    **startup error**, not a silently skipped chunk — specialists cite `policy_id`, so an unlabelled
    chunk would break that contract invisibly.
-2. If you added or removed a *file*, update `data/policies/index.yaml` so every change type still
-   maps to the files that govern it. Every member of the change-type enum needs an entry, `docs`
-   included — its empty list is deliberate, not an omission.
+2. If you added or removed a *file*, update the list in `data/policies/index.yaml`. A file that is not
+   listed is not checked.
 3. Restart the server.
 
 **Verify:** the server logs `app_started`. Startup validation has already checked that every
-change type is mapped, every named file exists, and every heading yields a policy id of its own.
+listed file exists and holds a rule, and that every heading yields a policy id of its own. The line
+`policies_loaded` lists the ids.
 
-**If it fails:** the error names the cause — `policy index has no entry for change_type(s): …`,
+**If it fails:** the error names the cause — `policy index at … is malformed: …`,
 `policy file '…/x.md' is missing or unreadable`, `heading '…' in … has no policy id`, or
 `rule id … is used twice`. Fix and restart;
 the process refuses to run on a broken corpus rather than producing reviews that cite nothing.

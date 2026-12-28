@@ -1,7 +1,7 @@
 """classify node — cheap-tier structured classification of the diff.
 
-Only the (truncated) diff is given to the classifier; policy text is retrieved *after* this
-node, keeping the cheap gate cheap.
+Only the (truncated) diff is given to the classifier. The kind of change is information for the
+reader and for the risk score, and decides nothing.
 """
 
 from __future__ import annotations

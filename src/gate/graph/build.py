@@ -1,12 +1,10 @@
 """Graph wiring: nodes, conditional edges, fan-out/fan-in, checkpointer.
 
 Flow:
-    START -> intake
-    intake --(escalation seeded by a failed load)--> human_gate   (intake short-circuit)
-    intake --(else)--> classify -> retrieve_policy -> risk_score
-    risk_score --(score < threshold)--> verdict            (cost gate #1: no Sonnet spend)
-    risk_score --(score < threshold, diff was cut)--> human_gate
-    risk_score --(else)--> {security_specialist, license_specialist}  (parallel fan-out)
+    START -> intake -> retrieve_policy
+    retrieve_policy --(escalation seeded by a failed load)--> human_gate   (short-circuit)
+    retrieve_policy --(else)--> classify -> risk_score
+    risk_score -> {security_specialist, license_specialist}  (parallel fan-out, at any score)
     {specialists} -> reconcile                              (fan-in via the merge reducer)
     reconcile --> investigate | human_gate | verdict        (reconcile writes state.route)
     investigate -> {security_specialist, license_specialist}  (loop back, loop_count += 1)
@@ -20,8 +18,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from langgraph.graph import END, START, StateGraph
-
-from gate.config import get_settings
 
 if TYPE_CHECKING:
     from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -46,25 +42,15 @@ from gate.graph.state import DecisionAction, ReviewState
 _SPECIALISTS = ["security_specialist", "license_specialist"]
 
 
-def _route_after_intake(state: ReviewState) -> str:
-    """The only edge the v2 family adds.
-
-    An escalation raised by ``load`` (``pr_too_large`` / ``source_unavailable``) exists before the
-    graph has a diff, and reconcile's rule 1 only fires *after* classify, risk and the specialists
-    have run. Routing a diff-less review down that path means asking Haiku to classify nothing and
-    Sonnet to review nothing: spend and noise on a review whose outcome is already decided. Rule 1
-    is unmodified and still catches escalations raised mid-graph — it is just not early enough to
-    be free.
+def _route_after_retrieval(state: ReviewState) -> str:
+    """An escalation raised by ``load`` (``pr_too_large`` / ``source_unavailable``) exists before
+    the graph has a diff, and reconcile's rule 1 only fires *after* classify, risk and the
+    specialists have run. Routing a diff-less review down that path means asking Haiku to classify
+    nothing and Sonnet to review nothing: spend and noise on a review whose outcome is already
+    decided. Rule 1 is unmodified and still catches escalations raised mid-graph — it is just not
+    early enough to be free.
     """
     return "human_gate" if state.escalation is not None else "classify"
-
-
-def _route_after_risk(state: ReviewState) -> list[str] | str:
-    settings = get_settings()
-    if state.risk is not None and state.risk.score < settings.gate_risk_threshold:
-        # A low score on a diff that was cut says nothing about the part nobody saw.
-        return "human_gate" if state.escalation is not None else "verdict"
-    return _SPECIALISTS  # parallel fan-out
 
 
 def _route_after_reconcile(state: ReviewState) -> str:
@@ -84,8 +70,8 @@ def build_graph_builder() -> StateGraph[ReviewState]:
     # traced_node is applied here, uniformly, so no node can be silently untraced.
     for name, fn in (
         ("intake", intake),
-        ("classify", classify),
         ("retrieve_policy", retrieve_policy),
+        ("classify", classify),
         ("risk_score", risk_score),
         ("security_specialist", security_specialist),
         ("license_specialist", license_specialist),
@@ -97,18 +83,17 @@ def build_graph_builder() -> StateGraph[ReviewState]:
         builder.add_node(name, traced_node(fn))
 
     builder.add_edge(START, "intake")
+    builder.add_edge("intake", "retrieve_policy")
     builder.add_conditional_edges(
-        "intake", _route_after_intake, {"classify": "classify", "human_gate": "human_gate"}
+        "retrieve_policy",
+        _route_after_retrieval,
+        {"classify": "classify", "human_gate": "human_gate"},
     )
-    builder.add_edge("classify", "retrieve_policy")
-    builder.add_edge("retrieve_policy", "risk_score")
+    builder.add_edge("classify", "risk_score")
 
-    builder.add_conditional_edges(
-        "risk_score",
-        _route_after_risk,
-        ["security_specialist", "license_specialist", "human_gate", "verdict"],
-    )
+    # Whatever the score says: a rule that nobody checked looks the same as one that passed.
     for specialist in _SPECIALISTS:
+        builder.add_edge("risk_score", specialist)
         builder.add_edge(specialist, "reconcile")
 
     builder.add_conditional_edges(

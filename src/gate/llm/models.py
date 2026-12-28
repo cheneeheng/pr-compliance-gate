@@ -9,15 +9,17 @@ and no node ever constructs raw messages itself.
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from langchain_anthropic import ChatAnthropic
 from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.outputs import LLMResult
 from opentelemetry.trace import Span
 from pydantic import BaseModel
 
 from gate.config import ModelEffort, Settings, get_settings
+from gate.errors import IncompleteAnswerError
 from gate.telemetry.tracing import tracer
 
 # Static per-model price table, USD per 1M tokens (input, output). An ESTIMATE for the demo's
@@ -41,9 +43,13 @@ def effort_for(model_id: str, effort: ModelEffort) -> ModelEffort | None:
     return None if "haiku" in model_id.lower() else effort
 
 
-def _chat(
-    model_id: str, settings: Settings, *, max_tokens: int, effort: ModelEffort
-) -> ChatAnthropic:
+# Thinking counts against this limit, so it is far above what an answer needs. Only what a model
+# writes is paid for. At the client's estimate of 128,000 tokens an hour it takes 450 s, which must
+# stay under GATE_SPECIALIST_TIMEOUT_S and under the 600 s the client allows without streaming.
+_MAX_TOKENS = 16_000
+
+
+def _chat(model_id: str, settings: Settings, *, effort: ModelEffort) -> ChatAnthropic:
     resolved = effort_for(model_id, effort)
     return ChatAnthropic(
         model=model_id,  # langchain-anthropic aliases model->model_name
@@ -51,7 +57,7 @@ def _chat(
         # An effort setting turns on adaptive thinking, which the API pairs with its own default
         # temperature; pinning temperature=0 is only safe on the tiers that take no effort.
         temperature=None if resolved else 0.0,
-        max_tokens=max_tokens,
+        max_tokens=_MAX_TOKENS,
         reasoning_effort=resolved,
         timeout=None,
         stop=None,
@@ -63,7 +69,6 @@ def classifier_model(settings: Settings | None = None) -> ChatAnthropic:
     return _chat(
         settings.gate_model_classifier,
         settings,
-        max_tokens=1024,
         effort=settings.gate_model_classifier_effort,
     )
 
@@ -73,7 +78,6 @@ def specialist_model(settings: Settings | None = None) -> ChatAnthropic:
     return _chat(
         settings.gate_model_specialist,
         settings,
-        max_tokens=2048,
         effort=settings.gate_model_specialist_effort,
     )
 
@@ -83,9 +87,19 @@ def investigator_model(settings: Settings | None = None) -> ChatAnthropic:
     return _chat(
         settings.gate_model_investigator,
         settings,
-        max_tokens=2048,
         effort=settings.gate_model_investigator_effort,
     )
+
+
+class _AnswerHandler(UsageMetadataCallbackHandler):
+    """Collects the token usage, and why the model stopped."""
+
+    stop_reason: str | None = None
+
+    def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
+        super().on_llm_end(response, **kwargs)
+        for generation in response.generations[0]:
+            self.stop_reason = generation.message.response_metadata.get("stop_reason")  # type: ignore[union-attr]
 
 
 async def structured_call[T: BaseModel](
@@ -99,12 +113,15 @@ async def structured_call[T: BaseModel](
     answer in prose, which surfaces as a validation error on the schema. Claude's dedicated
     structured output carries no such restriction. Tiers without an effort keep
     ``function_calling``, which needs no support beyond tool use.
+
+    Raises ``IncompleteAnswerError`` when the model stopped early, such as at ``max_tokens``. The
+    parser repairs cut JSON, so a list of findings could lose its end and still be valid.
     """
     method: Literal["function_calling", "json_schema"] = (
         "json_schema" if model.reasoning_effort else "function_calling"
     )
     structured = model.with_structured_output(schema, method=method)
-    usage = UsageMetadataCallbackHandler()
+    usage = _AnswerHandler()
     with tracer().start_as_current_span(
         f"gate.llm.{schema.__name__}",
         attributes={
@@ -121,11 +138,19 @@ async def structured_call[T: BaseModel](
             "gate.llm.structured_output_method": method,
         },
     ) as span:
-        result = await structured.ainvoke(
-            [SystemMessage(content=system), HumanMessage(content=user)],
-            config={"callbacks": [usage]},
-        )
-        _record_usage(span, model.model, usage)
+        try:
+            result = await structured.ainvoke(
+                [SystemMessage(content=system), HumanMessage(content=user)],
+                config={"callbacks": [usage]},
+            )
+        finally:
+            # Also when the parser failed: a cut answer is its usual cause, and the one to report.
+            _record_usage(span, model.model, usage)
+            if usage.stop_reason not in (None, "end_turn", "tool_use", "stop_sequence"):
+                raise IncompleteAnswerError(
+                    f"{model.model} stopped before its {schema.__name__.strip('_')} answer was "
+                    f"complete ({usage.stop_reason})"
+                )
         span.set_attribute("output.value", str(result))
     return result  # type: ignore[return-value]  # with_structured_output returns schema instance
 

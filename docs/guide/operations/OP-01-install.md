@@ -17,8 +17,8 @@ One process serves everything:
   the same process.
 - **SQLite checkpoint file** (`checkpoints.db` by default) — every review step is checkpointed
   here. This is what makes a paused review survive a restart.
-- **Policy corpus** (`data/policies/`) — Markdown documents plus `index.yaml`, which maps each
-  change type to the files that govern it. Retrieval is a deterministic file lookup: no vector
+- **Policy corpus** (`data/policies/`) — Markdown documents plus `index.yaml`, which lists them. Every
+  rule in them is checked on every pull request. Retrieval is a deterministic file read: no vector
   store, no embedding model, no ingestion step. The corpus is validated at startup, so a broken
   one fails the process rather than a review.
 - **Anthropic API** — called for classification, risk scoring, the specialists, and the
@@ -97,7 +97,7 @@ directory), then follow step 4 with every `uv run` prefix dropped.
    labels, or merges, so a write scope buys nothing and costs blast radius.
 
    > There is no ingestion step. Policy retrieval reads `data/policies/index.yaml` directly, and
-   > the server validates it at startup — an unmapped change type, a missing file, or a heading
+   > the server validates it at startup — a missing file, a file without a rule, or a heading
    > without a `SEC-01`-style id fails the process with a named error rather than producing
    > reviews that cite nothing. See [`OP-05-incident-runbook.md`](OP-05-incident-runbook.md).
 

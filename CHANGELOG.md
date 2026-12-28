@@ -14,6 +14,10 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Added
 
+- **A result for every rule.** Each review gives every rule `passed`, `warning`, `broken` or `undecided`
+  with a reason: on the page, in `rule_results` of `GET /api/reviews/{thread_id}` and `/pending`, in the
+  rationale and in the sample script. Plain code works it out, and a rule passes only when a specialist
+  had it in its prompt and saw the whole change.
 - **Your own rules.** `GATE_EXTRA_POLICY_DIR` names a folder of rule files that are checked next to
   the predefined ones, whatever the kind of change. A folder that cannot be read or holds no rule,
   a heading without an id, and an id used twice stop the start with the cause.
@@ -22,6 +26,20 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Changed
 
+- **Breaking: every rule is checked on every pull request**, whatever the risk score and the kind of
+  change. Before, a score below `GATE_RISK_THRESHOLD` approved with no rule checked, and a documentation
+  change had no rules. A low-risk pull request now makes at least four model calls instead of two,
+  because both Sonnet specialists run.
+- **Breaking: the gate approves by itself only when no rule is `broken` or `undecided`.**
+- **Breaking: `GATE_RISK_THRESHOLD` only separates the risk levels `low` and `medium`.** It approves
+  nothing any more.
+- **Breaking: the policy index is a flat list, `files: [security.md, ...]`.** An index that
+  `GATE_POLICY_INDEX` names and that still has `by_change_type` or `keyword_overrides` stops the start.
+  To move, list each of its files once under `files`.
+- A predefined rule file that holds no rule stops the start.
+- A model may write 16,000 tokens per call instead of 2,048, or 1,024 for classification and risk score,
+  because its thinking counts against that limit. The default of `GATE_SPECIALIST_TIMEOUT_S` is 450
+  seconds instead of 60, so that such an answer has time to arrive. Change it in an existing `.env` too.
 - Rule ids such as `SOC2-01`, `ISO27001-01`, `GDPR-ART-05` and `SEC-4` are accepted, and the error for
   a bad id shows the allowed form. An id with a longer tail, such as `SEC-01.2`, is now refused
   instead of being read as `SEC-01`.
@@ -38,15 +56,23 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - A rule with no text below its heading was dropped in silence.
 - An investigation that used its whole tool-call budget counts as failed and goes to a person.
 - A review could end on a false result. These now go to a person, with a reason that names the cause:
-  a diff that was cut for size (`diff_truncated`, also below the risk threshold), a finding on a rule
+  a diff that was cut for size (`diff_truncated`), a finding on a rule
   the specialist was not given (`unknown_policy`), a failed investigation (`investigation_failed`),
   and a block-level scan hit (`static_block`).
 - After **Request more info** the review always returns to that person. A clean second pass used to end
   as `rejected`.
 - A specialist that reports nothing in a later pass clears its earlier findings.
 - When both specialists escalate, the escalation text names both causes.
-- The rationale says whether the rules were checked, the risk score against the limit, and that a pull
-  request never loaded.
+- A model answer that was cut off at its output limit, or refused, no longer counts as complete. Before,
+  a cut list of findings could lose its end without stopping an approval. The rules of that specialist
+  are now `undecided`, with the new escalation reason `incomplete_answer`. In classification or risk
+  score the review fails with the cause.
+- A scan match with severity `HIGH`, `CRITICAL` or one the gate does not know counts as `block`. It was
+  read as `info`. The shipped scan rules use neither.
+- A specialist that has no rule to check is not asked.
+- The rationale counts the results of the rules, and says when a pull request never loaded.
+- Up to 20 block-level scan matches past `GATE_SEMGREP_MAX_RESULTS` are kept, so many harmless matches
+  cannot hide them, and one entry counts the rest. A later investigation no longer drops the scan matches or the failure of an earlier one.
 - A real GitHub pull request can be reviewed with the default settings. The default MCP server was
   archived, refused the gate's requests and had no diff tool, and every failure was a bare `500`.
 - A missing, rejected or under-scoped token, a pull request that does not exist, and a rate limit

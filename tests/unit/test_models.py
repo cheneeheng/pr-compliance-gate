@@ -5,9 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from langchain_core.messages import HumanMessage, SystemMessage
+from anthropic import AsyncAnthropic
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.outputs import ChatGeneration, LLMResult
 
 from gate.config import Settings
+from gate.errors import IncompleteAnswerError
 from gate.graph.state import Classification
 from gate.llm.models import (
     _FALLBACK_PRICE,
@@ -119,8 +122,21 @@ def test_cut_files_names_every_file_that_is_not_shown_whole(
     assert cut_files(diff, files, 1000) == expected
 
 
-def test_the_cheap_tier_gets_a_smaller_output_budget() -> None:
-    assert classifier_model(_SETTINGS).max_tokens < specialist_model(_SETTINGS).max_tokens
+@pytest.mark.parametrize("factory", [classifier_model, specialist_model, investigator_model])
+def test_every_tier_leaves_room_for_thinking_beside_its_answer(factory: Any) -> None:
+    """Thinking counts against `max_tokens`, and an effort setting turns it on for any tier."""
+    model = factory(Settings(anthropic_api_key="k", gate_model_classifier="claude-sonnet-5"))
+    assert model.reasoning_effort == "high"
+    assert model.max_tokens == 16_000
+
+
+def test_the_output_limit_fits_the_client_and_the_specialist_timeout() -> None:
+    """The client refuses a call it expects to run over 10 minutes. The same estimate must fit the
+    specialist's own timeout, or a long answer is always thrown away."""
+    limit = specialist_model(_SETTINGS).max_tokens
+    AsyncAnthropic(api_key="k")._calculate_nonstreaming_timeout(limit, None)  # raises if too long
+    expected_s = 3600 * limit / 128_000  # the client's own formula
+    assert expected_s <= Settings().gate_specialist_timeout_s
 
 
 def test_factories_fall_back_to_the_settings_singleton() -> None:
@@ -177,6 +193,39 @@ async def test_an_effort_model_takes_the_structured_output_path_thinking_allows(
     plain = _Model()
     await structured_call(plain, Classification, "SYSTEM", "USER")  # type: ignore[arg-type]
     assert plain.method == "function_calling"
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "complete"),
+    [("end_turn", True), ("tool_use", True), ("max_tokens", False), ("refusal", False)],
+)
+@pytest.mark.parametrize("parses", [True, False])
+async def test_an_answer_that_was_cut_off_is_an_error_not_a_shorter_answer(
+    monkeypatch: pytest.MonkeyPatch, stop_reason: str, complete: bool, parses: bool
+) -> None:
+    """The parser repairs cut JSON, so a lost finding would look like a rule with no concern. And
+    where it cannot repair, its own error must not hide the cause."""
+    message = AIMessage(content="", response_metadata={"stop_reason": stop_reason})
+    answer = LLMResult(generations=[[ChatGeneration(message=message)]])
+
+    async def _ainvoke(_messages: object, config: Any) -> Classification:
+        for handler in config["callbacks"]:
+            handler.on_llm_end(answer)
+        if not parses:
+            raise ValueError("Invalid json output")
+        return Classification(change_type="docs", summary="s")
+
+    model = _Model()
+    monkeypatch.setattr(model.structured, "ainvoke", _ainvoke)
+    call = structured_call(model, Classification, "S", "U")  # type: ignore[arg-type]
+    if not complete:
+        with pytest.raises(IncompleteAnswerError, match=f"Classification.*{stop_reason}"):
+            await call
+    elif not parses:
+        with pytest.raises(ValueError, match="Invalid json output"):
+            await call
+    else:
+        assert (await call).summary == "s"
 
 
 def test_estimate_cost_uses_the_price_table_then_the_fallback() -> None:

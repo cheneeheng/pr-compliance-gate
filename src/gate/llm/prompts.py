@@ -1,6 +1,6 @@
 """System prompts for every LLM node.
 
-Thresholds and budgets live in config, never in prompts — tuning the risk gate must never mean
+Thresholds and budgets live in config, never in prompts — tuning them must never mean
 re-prompting the model.
 """
 

@@ -64,7 +64,7 @@ appearing to hang.
 
 **Detection:** `specialist_timeout` log lines; the UI Escalation panel reads `timeout`.
 
-**Diagnosis:** one specialist did not answer within `GATE_SPECIALIST_TIMEOUT_S` (default 60s).
+**Diagnosis:** one specialist did not answer within `GATE_SPECIALIST_TIMEOUT_S` (default 450s).
 Usual causes: Anthropic API latency or rate limiting, or an over-large diff — check whether the
 affected fixtures are near `GATE_MAX_DIFF_CHARS`.
 
@@ -104,14 +104,12 @@ summary does not begin `investigation inconclusive:`.
 
 **Detection:** findings carry empty or implausible policy ids; risk reasons never mention policy.
 
-**Diagnosis:** the change's `change_type` maps to the wrong files, or to none. Retrieval is a
-deterministic lookup, so this is a config question, not a ranking one — read
-`data/policies/index.yaml` and check what that change type resolves to. A corpus that is *broken*
-cannot produce this symptom: the server would have refused to start.
+**Diagnosis:** the rule you expect is not loaded, or its text is unclear. Every loaded rule is checked on
+every change, so look for its id in the `policies_loaded` log line or in the **Rules** panel. A corpus
+that is *broken* cannot produce this symptom: the server would have refused to start.
 
-**Remediation:** fix the mapping in `index.yaml` and restart. Keyword overrides match whole,
-case-folded tokens against the classifier's `touched_areas`, so `auth` matches "auth module" but
-deliberately not "author metadata".
+**Remediation:** list the file in `index.yaml`, or correct `GATE_EXTRA_POLICY_DIR`, and restart. If the
+rule is loaded, make its text say what is forbidden.
 
 **Verify:** a fresh review of `002_new_dependency` produces a license finding citing a `LIC-` id.
 
@@ -123,7 +121,8 @@ deliberately not "author metadata".
 
 | Message | Cause | Remediation |
 |---|---|---|
-| `policy index has no entry for change_type(s): …` | A change type is unmapped in `index.yaml`. | Add an entry. An empty list is valid; an absent key is not. |
+| `policy index at … is malformed: …` | The index has no `files` list, or a key that is not read any more, such as `by_change_type`. | List each rule file once under `files`, and remove other keys. |
+| `… holds no rule` | A listed file has no `##` heading. | Add a rule, or remove the file from the list. |
 | `policy file '…/x.md' is missing or unreadable` | `index.yaml` names a file that does not exist. | Fix the name or add the file. |
 | `heading '…' in … has no policy id` | A `##` heading does not start with an id such as `SEC-01`. | Fix the heading; specialists cite that id. |
 | `rule id … is used twice` | Two rules share one id. | Give one of them another id. |
@@ -136,7 +135,7 @@ These are deliberate: a config error fails the *process*, not a review halfway t
 
 ## A live pull request escalates instead of being reviewed
 
-**Detection:** the review sits at the human gate with every panel empty except **Escalation**.
+**Detection:** the review sits at the human gate with every rule `undecided` and an **Escalation** reason.
 
 **Diagnosis:** read the reason.
 

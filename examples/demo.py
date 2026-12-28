@@ -1,10 +1,10 @@
 """Runnable showcase: drive the demo reviews end to end and narrate each stage.
 
 Unlike the ``llm``-marked eval (``tests/system/eval_demo.py``, which only asserts terminal
-outcomes), this prints the pipeline story — classification, the risk cost gate, specialist
+outcomes), this prints the pipeline story — classification, the risk score, specialist
 findings, the autonomous investigation with its semgrep hits, tool-call count and cost, the
-human-in-the-loop decisions, and the final verdict — so you can see what the gate does without
-clicking through the UI.
+human-in-the-loop decisions, the result of every rule, and the final verdict — so you can see what
+the gate does without clicking through the UI.
 
 It drives the compiled LangGraph directly (in-memory checkpointer, scripted human decisions), so
 no server is needed. The PR itself is loaded through the same ``PRSource`` adapter the API uses:
@@ -71,8 +71,8 @@ BEATS: list[Beat] = [
     Beat(
         "001_docs_typo",
         "001_docs_typo",
-        "cost gate #1 — a docs typo scores below the risk threshold and auto-approves with "
-        "zero Sonnet spend",
+        "every rule on every change — a docs typo is checked against all rules too, and "
+        "auto-approves because none is broken or undecided",
     ),
     Beat(
         "002_new_dependency",
@@ -85,7 +85,7 @@ BEATS: list[Beat] = [
         "003_auth_change",
         "003_auth_change",
         "autonomous investigation + human-in-the-loop loop — the security specialist needs "
-        "context, the Agent SDK sub-agent investigates under budget with semgrep (cost gate #2), "
+        "context, the Agent SDK sub-agent investigates under budget with semgrep (the cost gate), "
         "the reviewer requests more info, a re-investigation runs, and the reviewer then approves",
         [("request_info", "confirm the signature check is enforced"), ("approve", "")],
     ),
@@ -144,13 +144,11 @@ def _narrate(beat: Beat, title: str, v: dict[str, Any]) -> None:
     if r:
         print(
             f"  risk       : score {_field(r, 'score')}/100 "
-            f"(level {_field(r, 'level')}), threshold {settings.gate_risk_threshold}"
+            f"(level {_field(r, 'level')}), for information only"
         )
 
     findings = v.get("specialist_findings") or []
     inv = v.get("investigation")
-    if not findings and not inv:
-        print("  cost gate 1: risk below threshold — no Sonnet specialist invoked")
     for f in findings:
         ctx = " [needs more context]" if _field(f, "needs_more_context") else ""
         print(
@@ -165,7 +163,7 @@ def _narrate(beat: Beat, title: str, v: dict[str, Any]) -> None:
         print(f"  investigate: {_field(inv, 'summary')}")
         print(
             f"               files={files} tool_calls={_field(inv, 'tool_calls_count')} "
-            f"semgrep_runs={runs} est_cost=${cost:.4f}  (cost gate 2)"
+            f"semgrep_runs={runs} est_cost=${cost:.4f}  (cost gate)"
         )
         for item in _field(inv, "findings") or []:
             print(f"               - {item}")
@@ -183,6 +181,12 @@ def _narrate(beat: Beat, title: str, v: dict[str, Any]) -> None:
     esc = v.get("escalation")
     if esc:
         print(f"  escalation : {_field(esc, 'reason')} — {_field(esc, 'detail')}")
+
+    for rule in v.get("rule_results") or []:
+        print(
+            f"  rule       : {_field(rule, 'policy_id')} {_field(rule, 'result')} "
+            f"— {_field(rule, 'reason')}"
+        )
 
     verdict = v.get("verdict")
     if verdict:

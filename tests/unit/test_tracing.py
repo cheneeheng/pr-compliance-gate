@@ -188,7 +188,7 @@ async def test_the_run_context_is_published_only_for_the_life_of_the_run(
 async def test_the_run_span_carries_the_cost_and_guardrail_attributes(
     exporter: InMemorySpanExporter,
 ) -> None:
-    """The README *claims* low-risk PRs never touch Sonnet; these attributes are what prove it."""
+    """One filter on the root span finds a review by its risk, its route or why it escalated."""
     with review_run_span("p", "t-out") as span:
         set_run_outcome_attributes(
             span,

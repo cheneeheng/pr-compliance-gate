@@ -32,21 +32,20 @@
    uv run python examples/demo.py live --pr-url https://github.com/owner/repo/pull/123
    ```
 
-4. Read the output. Each beat prints its classification, the risk score and gate decision, the
+4. Read the output. Each beat prints its classification, the risk score, the
    specialist findings, any investigation with its tool-call count and cost, the scripted human
-   decisions, and the final verdict.
+   decisions, the result of every rule, and the final verdict.
 
 **Verify:** the beats end at these verdicts:
 
 | Beat | What it demonstrates | Verdict |
 |---|---|---|
-| `001_docs_typo` | The risk gate — scores low, no specialist ever runs | `auto_approved` |
+| `001_docs_typo` | Every rule is checked, also on a docs typo, and passes | `auto_approved` |
 | `002_new_dependency` | A GPL-3.0 dependency trips the license specialist; scripted **Reject** | `rejected` |
 | `003_auth_change` | Autonomous investigation, scripted **Request more info** then **Approve** | `approved` |
 | `live` | Live GitHub intake — URL resolved over GitHub's REST interface, repo shallow-cloned at `head_sha`; scripted **Approve** | depends on the pull request |
 
-**If it fails:** an authentication error means `ANTHROPIC_API_KEY` is unset or invalid; a run with
-no policy citations points at the change-type mapping in `data/policies/index.yaml`. Both are
+**If it fails:** an authentication error means `ANTHROPIC_API_KEY` is unset or invalid. It is
 covered in [`../operations/OP-05-incident-runbook.md`](../operations/OP-05-incident-runbook.md).
 
 > The live beat defaults to a known public pull request. It is skipped without

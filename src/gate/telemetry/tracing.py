@@ -178,11 +178,7 @@ def _flatten(values: dict[str, Any]) -> dict[str, Any]:
 
 
 def set_run_outcome_attributes(span: Span, values: dict[str, Any]) -> None:
-    """Cost and guardrail attributes on the root span — the whole point of the instrumentation.
-
-    The README *claims* low-risk PRs never touch Sonnet; a trace filtered on
-    ``gate.risk.level=low`` with zero Sonnet spans *proves* it.
-    """
+    """Cost and guardrail attributes on the root span — the whole point of the instrumentation."""
     risk = values.get("risk")
     escalation = values.get("escalation")
     investigation = values.get("investigation")

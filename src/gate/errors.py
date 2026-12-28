@@ -35,6 +35,10 @@ class SourceUnavailableError(GateError):
     """GitHub could not be reached, is rate limiting, or failed to answer. HTTP 503."""
 
 
+class IncompleteAnswerError(GateError):
+    """A model stopped before its answer was complete. A specialist's rules become undecided."""
+
+
 class PolicyIndexError(GateError):
     """The policy index or corpus is missing, malformed, or has an unlabelled heading.
 
