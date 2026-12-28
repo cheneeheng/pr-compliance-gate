@@ -220,7 +220,7 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
                     f"no such directory in snapshot: {args.get('path')!r}", is_error=True
                 )
             entries = sorted(f"{p.name}/" if p.is_dir() else p.name for p in path.iterdir())
-            return _tool_text("\n".join(entries) if entries else "(empty)")
+            return _tool_text(_truncate("\n".join(entries) or "(empty)", tracker.max_file_chars))
 
     @tool(
         "run_semgrep",
@@ -252,7 +252,8 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             if reason is not None:
                 return _tool_text(f"semgrep unavailable: {reason}", is_error=True)
             tracker.static_findings.extend(findings[: tracker.max_semgrep_results])
-            return _tool_text(render_semgrep(findings, tracker.max_semgrep_results))
+            answer = render_semgrep(findings, tracker.max_semgrep_results)
+            return _tool_text(_truncate(answer, tracker.max_file_chars))
 
     return [read_file, grep_repo, list_dir, run_semgrep_tool]
 

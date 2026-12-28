@@ -145,6 +145,20 @@ async def test_findings_beyond_the_result_cap_are_dropped_with_a_count(
     assert len(tracker.static_findings) == 2
 
 
+async def test_a_scan_answer_stays_within_the_size_limit(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The author picks the paths, and a path can be thousands of characters long."""
+    tracker = _tracker(max_file_chars=100)
+    long_path = _hit().model_copy(update={"path": "d/" * 2_000 + "a.py"})
+    _stub_scan(monkeypatch, [long_path])
+
+    result = await _tool(workspace, tracker)({"path": "."})
+
+    assert "[... truncated" in result["content"][0]["text"]
+    assert len(result["content"][0]["text"]) < 200
+
+
 async def test_a_missing_path_is_reported_rather_than_scanned(
     workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

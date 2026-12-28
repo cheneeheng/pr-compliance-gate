@@ -232,6 +232,18 @@ async def test_list_dir_marks_directories_and_defaults_to_the_root(snapshot: Pat
     assert (await list_dir({"path": "src/auth.py"}))["is_error"]  # not a directory
 
 
+async def test_list_dir_caps_its_answer_like_a_file_read(snapshot: Path) -> None:
+    (snapshot / "many").mkdir()
+    for i in range(200):
+        (snapshot / "many" / f"file-{i:03}.txt").touch()
+    list_dir = _tools(snapshot, _tracker(max_file_chars=100))["list_dir"]
+
+    text = (await list_dir({"path": "many"}))["content"][0]["text"]
+
+    assert text.startswith("file-000.txt") and text.endswith("file-199.txt")
+    assert "[... truncated" in text and len(text) < 200
+
+
 async def test_every_tool_refuses_once_the_budget_is_spent(snapshot: Path) -> None:
     tracker = _tracker(max_tool_calls=0, max_file_chars=500)
     for handler in _tools(snapshot, tracker).values():

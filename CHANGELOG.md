@@ -23,6 +23,8 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
   the server's own `.env`. It also skips `.git`, reads at most 1 MB per file and 50 MB per search,
   says so when it stopped short, keeps its answer within `GATE_INVESTIGATOR_MAX_FILE_CHARS`, and no
   longer blocks the server while it runs.
+- `list_dir` and `run_semgrep` answers are cut at `GATE_INVESTIGATOR_MAX_FILE_CHARS` too, so no
+  tool call can flood the investigator's context.
 
 ### Removed
 
