@@ -29,6 +29,7 @@ uv run pytest                             # default suite — NO API calls, NO n
 uv run pytest --cov                       # same suite + coverage; fails under 100%
 uv run pytest -m llm                      # behavioral evals hitting the real Anthropic API (needs key)
 uv run pytest -m "network and not llm"    # live GitHub intake: free, no token needed
+uv run python tests/system/measure_judgements.py   # labelled samples; spends only with --max-usd
 uv run pytest tests/unit/test_reconcile.py::test_name   # single test
 uv run ruff check . && uv run ruff format .
 uv run mypy src                           # strict mode
@@ -47,7 +48,10 @@ Tests are split by what they touch, `conftest.py` at the root applying to all th
   stubbed (graph nodes, the API against a fake graph, the investigator harness, the GitHub adapter
   against hand-captured JSON, the workspace clone against a local bare repo).
 - `tests/system/` — the `llm`- and `network`-marked `eval_*.py` files: the real pipeline against
-  the real API and, for beat 4, a real public PR.
+  the real API and, for beat 4, a real public PR. `measure_judgements.py` there is a script, named so
+  that pytest never collects it, because a run costs dollars. Its samples in `eval_samples/` are
+  data: no test and no formatter may touch them, `repo/` must match `diff.patch`, and neither may name
+  a rule id. A change to a label changes what every earlier report means.
 
 The default (`unit` + `integration`) run must keep **100% statement and branch coverage** of
 `src/gate` — `[tool.coverage.report] fail_under = 100` enforces it, so a new branch needs a new

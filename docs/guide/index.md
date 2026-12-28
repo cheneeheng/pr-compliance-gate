@@ -45,6 +45,8 @@ Within a folder, read in `HT-`/`OP-` order; each page assumes only what came bef
   finished and you want to know what drove the outcome.
 - [HT-05 — How to add your own rules](how-to/HT-05-add-your-own-rules.md) — read this when the
   predefined rules do not cover what your organization must check.
+- [HT-06 — How to measure the judgements](how-to/HT-06-measure-the-judgements.md) — read this when
+  you want to know how good the risk score and the rule results are. It costs money.
 
 ### `operations/` (operator)
 

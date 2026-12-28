@@ -122,6 +122,9 @@ uv run pytest -m llm   # behavioural evals against the real API — costs money,
 uv run pytest -m "network and not llm"  # live GitHub intake — free, no token needed
 ```
 
+How good the judgements are is a measurement and not a test:
+[`HT-06`](../how-to/HT-06-measure-the-judgements.md).
+
 The default run is safe to execute at any time: it injects a dummy key, redirects storage to
 temporary paths, and disables tracing, so it touches neither your `checkpoints.db` nor any
 external service.
