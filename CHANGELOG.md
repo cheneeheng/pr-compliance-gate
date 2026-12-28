@@ -46,6 +46,12 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - **Breaking: the policy index is a flat list, `files: [security.md, ...]`.** An index that
   `GATE_POLICY_INDEX` names and that still has `by_change_type` or `keyword_overrides` stops the start.
   To move, list each of its files once under `files`.
+- **Breaking: the page traces only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set**, as the command does.
+  Before, it sent the diff to port 3000 of the machine by default. A `.env` copied from the old
+  `.env.example` has the address and goes on tracing.
+- **Breaking: a setting outside its range stops the start**, with the name of the setting. The ranges are in
+  `docs/guide/operations/OP-02-configure.md`.
+- The server names a missing `ANTHROPIC_API_KEY` when it starts, with the warning `api_key_missing`.
 - A predefined rule file that holds no rule stops the start.
 - A model may write 16,000 tokens per call instead of 2,048, or 1,024 for classification and risk score,
   because its thinking counts against that limit. The default of `GATE_SPECIALIST_TIMEOUT_S` is 450

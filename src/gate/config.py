@@ -12,13 +12,19 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Reasoning effort, a closed set the API accepts. Each model tier carries its own, paired with
 # the model id it applies to. Sonnet/Opus/Fable take it; Haiku has no effort control, so
 # :func:`gate.llm.models.effort_for` withholds it there.
 ModelEffort = Literal["low", "medium", "high", "xhigh", "max"]
+
+# Ranges. A value outside stops the start, because in a review it would fail late or, like a limit
+# of nothing, send every pull request to a person without saying why.
+_Score = Annotated[int, Field(ge=0, le=100)]
+_AtLeast0 = Annotated[int, Field(ge=0)]
+_AtLeast1 = Annotated[int, Field(ge=1)]
 
 
 class _Secrets(BaseSettings):
@@ -58,19 +64,17 @@ class Settings(_Secrets):
     gate_model_investigator_effort: ModelEffort = "high"
 
     # Limits of the risk levels `low` and `high`. They label the score and decide nothing.
-    gate_risk_threshold: int = 40
-    gate_risk_high_bound: int = 75
+    gate_risk_threshold: _Score = 40
+    gate_risk_high_bound: _Score = 75
     # Orchestration budgets
-    gate_max_cycles: int = 2
-    gate_specialist_timeout_s: float = 450.0
-    gate_max_diff_chars: int = 20_000
+    gate_max_cycles: _AtLeast0 = 2
+    gate_specialist_timeout_s: float = Field(450.0, gt=0, allow_inf_nan=False)
+    gate_max_diff_chars: _AtLeast1 = 20_000
 
     # Tracing. `Settings` has no `env_prefix` — each field reads the env var matching its own
     # name — so the two `otel_*` fields read `OTEL_EXPORTER_OTLP_ENDPOINT` and
     # `OTEL_EXPORTER_OTLP_HEADERS` unprefixed, which is the OTel SDK's own convention. Anyone who
-    # has configured OTel before sets those without reading this repo's docs; getting it wrong is
-    # silent (the exporter falls back to localhost:4318, usually right in local dev and wrong
-    # everywhere else), so it is worth keeping them on the standard names.
+    # has configured OTel before sets those without reading this repo's docs.
     gate_otel_enabled: bool = True
     gate_otel_service_name: str = "pr-compliance-gate"
     # The `/v1/traces` suffix is required, not optional. `OTLPSpanExporter` posts to this URL
@@ -78,29 +82,47 @@ class Settings(_Secrets):
     # path — a POST to the bare `/api/public/otel` its docs name returns a Next.js 404, which the
     # exporter reports as a dropped batch while the review completes perfectly. Verified by probe,
     # see `docs/tracing-design.md` §7.3.
-    otel_exporter_otlp_endpoint: str = "http://localhost:3000/api/public/otel/v1/traces"
+    #
+    # Empty means that nothing is traced. The spans hold the diff, so they go only to an address
+    # that somebody has set.
+    otel_exporter_otlp_endpoint: str = ""
     otel_exporter_otlp_headers: str = ""
     # Used only to build the UI's trace deep-link; server config, never review state.
     gate_langfuse_ui_base: str = "http://localhost:3000"
 
     # Live GitHub intake.
-    gate_gh_max_files: int = 300
+    gate_gh_max_files: _AtLeast1 = 300
     # Clone cache. Resolved to a writable location, never inside `gate/_bundled/` — an installed
     # wheel's package directory may be read-only, and a clone cache does not belong in it.
     gate_workspace_dir: Path = Path("data/workspaces")
-    gate_workspace_max_gb: float = 5.0
+    gate_workspace_max_gb: float = Field(5.0, ge=0, allow_inf_nan=False)
 
     # Investigator sub-agent budgets
-    gate_investigator_max_turns: int = 8
-    gate_investigator_max_tool_calls: int = 15
-    gate_investigator_max_file_chars: int = 15_000
+    gate_investigator_max_turns: _AtLeast1 = 8
+    gate_investigator_max_tool_calls: _AtLeast1 = 15
+    gate_investigator_max_file_chars: _AtLeast1 = 15_000
 
     # Semgrep, the investigator's fourth tool. Each run also counts against
     # GATE_INVESTIGATOR_MAX_TOOL_CALLS — it is not exempt just because it is deterministic.
-    gate_semgrep_timeout_s: float = 60.0
-    gate_semgrep_max_results: int = 50
-    gate_semgrep_max_runs: int = 2  # re-running an unchanged tree is pure waste
+    # Semgrep takes whole seconds, and 0 means no limit there.
+    gate_semgrep_timeout_s: float = Field(60.0, ge=1, allow_inf_nan=False)
+    gate_semgrep_max_results: _AtLeast1 = 50
+    gate_semgrep_max_runs: _AtLeast0 = 2  # re-running an unchanged tree is pure waste
     gate_semgrep_rules_dir: Path | None = None  # overrides the asset-resolved default
+
+    @field_validator("gate_risk_high_bound")
+    @classmethod
+    def _above_the_threshold(cls, value: int, info: ValidationInfo) -> int:
+        # On the field, not the model: the error quotes its input, which would be every setting,
+        # the key included.
+        if value <= info.data.get("gate_risk_threshold", -1):
+            raise ValueError("must be above GATE_RISK_THRESHOLD")
+        return value
+
+    @property
+    def traces(self) -> bool:
+        """Whether the page and the sample script send traces."""
+        return self.gate_otel_enabled and bool(self.otel_exporter_otlp_endpoint)
 
 
 def settings_without_dotenv() -> Settings:

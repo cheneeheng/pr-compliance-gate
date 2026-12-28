@@ -219,7 +219,7 @@ def _ui_config() -> dict[str, Any]:
     link entirely rather than rendering a permanently dead button.
     """
     settings = get_settings()
-    base = settings.gate_langfuse_ui_base if settings.gate_otel_enabled else ""
+    base = settings.gate_langfuse_ui_base if settings.traces else ""
     return {"langfuse_ui_base": base}
 
 

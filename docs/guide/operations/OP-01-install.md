@@ -27,8 +27,7 @@ One process serves everything:
   by PR URL over GitHub's REST interface. Live PRs are shallow-cloned into a workspace cache
   (`data/workspaces/` by default), which becomes the investigator's sandbox root.
 - **Langfuse** (optional) — a dev-time trace backend started from
-  `docker-compose.langfuse.yml`. The app runs normally with it down; set `GATE_OTEL_ENABLED=false`
-  to install a no-op tracer.
+  `docker-compose.langfuse.yml`. Nothing is traced until you set its address.
 - **Semgrep** (optional) — the investigator's static-analysis tool, installed with
   `uv sync --extra semgrep`. Absent, investigations still run and report
   `semgrep unavailable: …`.
@@ -82,6 +81,8 @@ directory), then follow step 4 with every `uv run` prefix dropped.
    ANTHROPIC_API_KEY=sk-ant-...
    ```
 
+   Without it the server starts, logs the warning `api_key_missing`, and every review fails.
+
    > **Warning:** `.env` holds a live credential. It must never be committed. Review every other
    > setting in [`OP-02-configure.md`](OP-02-configure.md) before a real run — in particular, confirm
    > the `GATE_MODEL_*` ids exist on the live API, since they are only defaults.
@@ -122,9 +123,10 @@ directory), then follow step 4 with every `uv run` prefix dropped.
 
    Its ports are bound to `127.0.0.1`, because the login below is public and the traces hold full
    diffs. The stack provisions its own org, project, user and API keys on first boot, so there is no
-   signup step and the OTLP credentials are a constant. Put this in `.env` and restart the app:
+   signup step and the OTLP credentials are a constant. Put these in `.env` and restart the app:
 
    ```
+   OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:3000/api/public/otel/v1/traces
    OTEL_EXPORTER_OTLP_HEADERS=Authorization=Basic cGstbGYtbG9jYWwtZGV2OnNrLWxmLWxvY2FsLWRldg==
    ```
 
@@ -138,8 +140,9 @@ directory), then follow step 4 with every `uv run` prefix dropped.
      -H "Authorization: Basic cGstbGYtbG9jYWwtZGV2OnNrLWxmLWxvY2FsLWRldg==" \
      -H 'Content-Type: application/json' --data '{}' \
      http://localhost:3000/api/public/otel/v1/traces
-   ``` With `GATE_OTEL_ENABLED=false` the app runs normally and the link is
-   omitted entirely rather than rendered dead.
+   ```
+
+   Without an address in `OTEL_EXPORTER_OTLP_ENDPOINT` the app runs normally and shows no link.
 
    The stack is six containers, not three: Langfuse v3 ingests asynchronously through Redis and
    S3-compatible storage, so `langfuse-worker`, `redis` and `minio` are load-bearing, not extras.
@@ -147,11 +150,8 @@ directory), then follow step 4 with every `uv run` prefix dropped.
 
 ## Post-install health check
 
-1. Confirm the app started. The log line is:
-
-   ```
-   app_started db=checkpoints.db
-   ```
+1. Confirm the app started: the log has a line with `event='app_started'`, and none with
+   `event='api_key_missing'`.
 
 2. Confirm the fixtures load:
 

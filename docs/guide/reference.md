@@ -248,7 +248,7 @@ twice, or the folder in `GATE_EXTRA_POLICY_DIR` cannot be read or holds no rule.
 
 ## Span vocabulary
 
-Present only when `GATE_OTEL_ENABLED=true`. Use these to write filter queries in Langfuse; see
+Present only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set and `GATE_OTEL_ENABLED` is not `false`. Use these to write filter queries in Langfuse; see
 [`operations/OP-04-monitoring.md`](operations/OP-04-monitoring.md) for what to watch.
 
 | Span | Emitted by |
@@ -281,7 +281,7 @@ Present only when `GATE_OTEL_ENABLED=true`. Use these to write filter queries in
 | `gate.semgrep.rule_hits` | `gate.investigator.tool.run_semgrep` | How many hits the scan returned. `0` on a failed run too — the reason reaches the investigation summary, not the span. |
 
 A review that pauses at the human gate produces **two** traces: one up to the pause, one for the
-resumed leg. The UI's **View trace** link points at the first. Search `gate.thread_id` for both.
+resumed leg. Search `gate.thread_id` for both.
 
 The design reasoning behind all of this is in [`../tracing-design.md`](../tracing-design.md).
 

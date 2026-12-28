@@ -13,17 +13,12 @@ exception, and it is always accompanied by a `graph_run_error` log line.
 
 ## Every review fails immediately
 
-**Detection:** reviews never leave `running`; the log shows `graph_run_error` with an
+**Detection:** reviews turn `failed`; the log shows `graph_run_error` with an
 authentication or credit message shortly after each start.
 
 **Diagnosis:**
 
-1. Check the key is loaded:
-
-   ```bash
-   grep ANTHROPIC_API_KEY .env
-   ```
-
+1. Look for `api_key_missing` among the first log lines. It means that no key was found.
 2. Confirm the server was started from the directory containing that `.env` — settings are read
    relative to the working directory.
 3. Read the `error` field of the `graph_run_error` line. Authentication, credit-balance, and
@@ -127,6 +122,7 @@ rule is loaded, make its text say what is forbidden.
 | `heading '…' in … has no policy id` | A `##` heading does not start with an id such as `SEC-01`. | Fix the heading; specialists cite that id. |
 | `rule id … is used twice` | Two rules share one id. | Give one of them another id. |
 | `the folder with your own rules …`, or a file in that folder | The folder with your own rules is broken. | See [HT-05](../how-to/HT-05-add-your-own-rules.md#if-the-server-does-not-start). |
+| `… validation error for Settings`, then the name of a setting in lower case | The value has the wrong type or is out of its range. | Correct it: the ranges are in [OP-02](OP-02-configure.md). |
 | `… was written at GATE_STATE_VERSION=N but this build is version M` | The checkpoint schema changed under an existing database. | No migration exists for local demo data: back up `checkpoints.db` if the history matters, then delete it. |
 
 These are deliberate: a config error fails the *process*, not a review halfway through.
@@ -155,20 +151,20 @@ These are deliberate: a config error fails the *process*, not a review halfway t
 
 ## Traces do not appear in Langfuse
 
-**Detection:** reviews complete normally, but Langfuse is empty or the **View trace** link is
+**Detection:** reviews complete normally, but Langfuse is empty or the **Open Langfuse** link is
 missing.
 
 **Diagnosis:** in order —
 
-1. `GATE_OTEL_ENABLED=false` disables tracing entirely and omits the link by design.
-2. `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_HEADERS` carry **no** `GATE_` prefix. A
-   misspelling is silent: the exporter falls back to `localhost:4318`, which is often right
-   locally and wrong everywhere else.
+1. No link means that tracing is off: `OTEL_EXPORTER_OTLP_ENDPOINT` is empty, which is the default, or
+   `GATE_OTEL_ENABLED=false`. The name carries **no** `GATE_` prefix, and a misspelling is silent.
+2. A link and no traces means that the address or the header is wrong. Probe both with the `curl` line
+   in [OP-01](OP-01-install.md).
 3. Traces that end mid-graph mean spans were dropped on shutdown. The app drains its background
    runs before flushing the exporter, so this points at a hard kill (`SIGKILL`) rather than a
    clean stop.
 
-**Remediation:** correct the variable names, restart, and stop the server gracefully.
+**Remediation:** correct the variables, restart, and stop the server gracefully.
 
 **Verify:** a fresh review of `001_docs_typo` produces a `gate.review.run` trace whose child spans
 include `gate.node.classify` and `gate.node.verdict`.

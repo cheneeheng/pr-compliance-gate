@@ -1,9 +1,8 @@
 # Dev-time observability sidecar, not application deployment.
 #
 # The gate itself still runs with `uv run uvicorn gate.api.app:app`; this file starts a trace
-# backend the developer already has locally. The app must also run with all of this down —
-# `GATE_OTEL_ENABLED=false` installs a no-op provider, because a portfolio reviewer cloning the
-# repo should not need Docker to see the gate work.
+# backend the developer already has locally. The app runs without it, and sends nothing here until
+# `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 #
 # Derived from the official stack at https://github.com/langfuse/langfuse/blob/v3.225.2/docker-compose.yml,
 # trimmed to what this demo uses and pinned to exact tags. Note that `3.225.2` is the newest v3
