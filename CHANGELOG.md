@@ -65,6 +65,8 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - A changed file whose content the diff does not show, such as an image or a file that `.gitattributes`
   marks `-diff`, no longer counts as seen. Every rule without a `block` finding is `undecided`, and the
   pull request goes to a person with the names of the files (`diff_truncated`).
+- A changed file that GitHub lists and the diff does not hold is always noticed. Before, it was noticed
+  only when the diff had fewer files than the list.
 - When both specialists escalate, the escalation text names both causes.
 - A model answer that was cut off at its output limit, or refused, no longer counts as complete. Before,
   a cut list of findings could lose its end without stopping an approval. The rules of that specialist
