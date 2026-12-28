@@ -30,6 +30,9 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - The API answers only to the host names `127.0.0.1` and `localhost`, with `400` for any other, and
   refuses a request that changes something and comes from another origin with `403`. Before, a web
   page could point its own name at the local server, read stored diffs and approve a review.
+- The trace backend's ports 3000 and 9090 are bound to `127.0.0.1`. They were open to the whole
+  network with the login that `docker-compose.langfuse.yml` commits. Run
+  `docker compose -f docker-compose.langfuse.yml up -d` again to apply it to a running stack.
 
 ### Removed
 

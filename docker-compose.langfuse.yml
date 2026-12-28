@@ -79,7 +79,9 @@ services:
       minio:
         condition: service_healthy
     ports:
-      - "3000:3000"
+      # Localhost only, like every port here: the login and the keys below are committed, and the
+      # traces hold the full diffs of reviewed pull requests.
+      - "127.0.0.1:3000:3000"
     environment:
       <<: *langfuse-env
       NEXTAUTH_SECRET: local-dev-secret-change-me
@@ -169,7 +171,7 @@ services:
       MINIO_ROOT_PASSWORD: miniosecret
     ports:
       # Published because media upload hands the browser presigned URLs against this host name.
-      - "9090:9000"
+      - "127.0.0.1:9090:9000"
     volumes:
       - langfuse-minio:/data
     healthcheck:

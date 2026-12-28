@@ -118,7 +118,8 @@ directory), then follow step 4 with every `uv run` prefix dropped.
    docker compose -f docker-compose.langfuse.yml up -d
    ```
 
-   The stack provisions its own org, project, user and API keys on first boot, so there is no
+   Its ports are bound to `127.0.0.1`, because the login below is public and the traces hold full
+   diffs. The stack provisions its own org, project, user and API keys on first boot, so there is no
    signup step and the OTLP credentials are a constant. Put this in `.env` and restart the app:
 
    ```
