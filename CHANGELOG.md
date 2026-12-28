@@ -37,6 +37,9 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
   `GATE_POLICY_INDEX` names and that still has `by_change_type` or `keyword_overrides` stops the start.
   To move, list each of its files once under `files`.
 - A predefined rule file that holds no rule stops the start.
+- A model may write 16,000 tokens per call instead of 2,048, or 1,024 for classification and risk score,
+  because its thinking counts against that limit. The default of `GATE_SPECIALIST_TIMEOUT_S` is 450
+  seconds instead of 60, so that such an answer has time to arrive. Change it in an existing `.env` too.
 - Rule ids such as `SOC2-01`, `ISO27001-01`, `GDPR-ART-05` and `SEC-4` are accepted, and the error for
   a bad id shows the allowed form. An id with a longer tail, such as `SEC-01.2`, is now refused
   instead of being read as `SEC-01`.

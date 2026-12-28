@@ -43,9 +43,13 @@ def effort_for(model_id: str, effort: ModelEffort) -> ModelEffort | None:
     return None if "haiku" in model_id.lower() else effort
 
 
-def _chat(
-    model_id: str, settings: Settings, *, max_tokens: int, effort: ModelEffort
-) -> ChatAnthropic:
+# Thinking counts against this limit, so it is far above what an answer needs. Only what a model
+# writes is paid for. At the client's estimate of 128,000 tokens an hour it takes 450 s, which must
+# stay under GATE_SPECIALIST_TIMEOUT_S and under the 600 s the client allows without streaming.
+_MAX_TOKENS = 16_000
+
+
+def _chat(model_id: str, settings: Settings, *, effort: ModelEffort) -> ChatAnthropic:
     resolved = effort_for(model_id, effort)
     return ChatAnthropic(
         model=model_id,  # langchain-anthropic aliases model->model_name
@@ -53,7 +57,7 @@ def _chat(
         # An effort setting turns on adaptive thinking, which the API pairs with its own default
         # temperature; pinning temperature=0 is only safe on the tiers that take no effort.
         temperature=None if resolved else 0.0,
-        max_tokens=max_tokens,
+        max_tokens=_MAX_TOKENS,
         reasoning_effort=resolved,
         timeout=None,
         stop=None,
@@ -65,7 +69,6 @@ def classifier_model(settings: Settings | None = None) -> ChatAnthropic:
     return _chat(
         settings.gate_model_classifier,
         settings,
-        max_tokens=1024,
         effort=settings.gate_model_classifier_effort,
     )
 
@@ -75,7 +78,6 @@ def specialist_model(settings: Settings | None = None) -> ChatAnthropic:
     return _chat(
         settings.gate_model_specialist,
         settings,
-        max_tokens=2048,
         effort=settings.gate_model_specialist_effort,
     )
 
@@ -85,7 +87,6 @@ def investigator_model(settings: Settings | None = None) -> ChatAnthropic:
     return _chat(
         settings.gate_model_investigator,
         settings,
-        max_tokens=2048,
         effort=settings.gate_model_investigator_effort,
     )
 

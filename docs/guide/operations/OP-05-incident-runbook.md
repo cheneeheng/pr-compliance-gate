@@ -64,7 +64,7 @@ appearing to hang.
 
 **Detection:** `specialist_timeout` log lines; the UI Escalation panel reads `timeout`.
 
-**Diagnosis:** one specialist did not answer within `GATE_SPECIALIST_TIMEOUT_S` (default 60s).
+**Diagnosis:** one specialist did not answer within `GATE_SPECIALIST_TIMEOUT_S` (default 450s).
 Usual causes: Anthropic API latency or rate limiting, or an over-large diff — check whether the
 affected fixtures are near `GATE_MAX_DIFF_CHARS`.
 
