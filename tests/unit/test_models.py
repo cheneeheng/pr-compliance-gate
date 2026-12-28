@@ -161,6 +161,20 @@ _NOT_SHOWN = {
         "diff --git a/old b/f\nsimilarity index 90%\nrename from old\nrename to f\n"
         "index bdc955b..8835708 100644\nBinary files a/old and b/f differ\n"
     ),
+    # The diff has only the id of a commit in another repository.
+    "an added submodule": (
+        "diff --git a/f b/f\nnew file mode 160000\nindex 0000000..f019661\n--- /dev/null\n+++ b/f\n"
+        "@@ -0,0 +1 @@\n+Subproject commit f01966166f8e820794755ac5b7c60fe8ebe479b0\n"
+    ),
+    "a moved submodule": (
+        "diff --git a/f b/f\nindex f019661..ebedcf2 160000\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n"
+        "-Subproject commit f01966166f8e820794755ac5b7c60fe8ebe479b0\n"
+        "+Subproject commit ebedcf2ab57a197cd1bb17e092a6b28c384ee6d8\n"
+    ),
+    "a removed submodule": (
+        "diff --git a/f b/f\ndeleted file mode 160000\nindex f019661..0000000\n--- a/f\n"
+        "+++ /dev/null\n@@ -1 +0,0 @@\n-Subproject commit f01966166f8e820794755ac5b7c60fe8ebe479b0\n"
+    ),
     "a binary patch": (
         "diff --git a/f b/f\nindex bdc955b..8835708 100644\nGIT binary patch\n"
         "literal 2\nJcmZQz0ssI600RI3\n\nliteral 2\nJcmZQz1ONa700IC2\n\n"
@@ -176,15 +190,13 @@ _SHOWN = {
         "diff --git a/f b/f\ndeleted file mode 100644\nindex abaddc0..0000000\n"
         "--- a/f\n+++ /dev/null\n@@ -1 +0,0 @@\n-del\n"
     ),
-    # The pointer is the whole change to this repository, as a version in a lock file is.
-    "a changed submodule": (
-        "diff --git a/f b/f\nindex f019661..ebedcf2 160000\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n"
-        "-Subproject commit f01966166f8e820794755ac5b7c60fe8ebe479b0\n"
-        "+Subproject commit ebedcf2ab57a197cd1bb17e092a6b28c384ee6d8\n"
+    "a renamed submodule": (
+        "diff --git a/old b/f\nsimilarity index 100%\nrename from old\nrename to f\n"
     ),
     "text that quotes git": (
         "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n"
         " Binary files a/x and b/x differ\n+Binary files a/y and b/y differ\n+GIT binary patch\n"
+        "+index f019661..ebedcf2 160000\n+new file mode 160000\n"
     ),
 }
 
