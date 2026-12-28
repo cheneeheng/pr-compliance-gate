@@ -169,7 +169,7 @@ def _record_usage(span: Span, model_id: str, handler: UsageMetadataCallbackHandl
     makes thinking a real cost line, and burying it inside a conventional attribute would make
     the two unreconcilable against a bill.
     """
-    # Filed under the name in the answer, which for an alias can be the dated id. One call, one entry.
+    # Filed under the name in the answer, which can be the dated id behind an alias.
     metadata = next(iter(handler.usage_metadata.values()), None)
     if metadata is None:
         return
