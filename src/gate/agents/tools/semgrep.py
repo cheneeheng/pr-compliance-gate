@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 from pathlib import Path
 from typing import Any
 
@@ -92,6 +93,11 @@ async def run_semgrep(
         "--quiet",
         "--metrics=off",
         "--disable-version-check",
+        # The scanned tree is the pull request author's, and semgrep obeys two things in it: a
+        # `nosemgrep` comment and a `.semgrepignore` file. The second has no off switch, only a
+        # name, so it gets one that the author cannot know and commit.
+        "--disable-nosem",
+        f"--x-semgrepignore-filename=.gate-{secrets.token_hex(16)}",
         "--timeout",
         str(int(settings.gate_semgrep_timeout_s)),
         str(target),

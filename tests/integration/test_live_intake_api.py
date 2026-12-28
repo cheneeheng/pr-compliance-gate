@@ -116,7 +116,7 @@ def _client(graph: Any) -> Iterator[TestClient]:
             yield
 
     app.router.lifespan_context = _lifespan
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         yield client
 
 

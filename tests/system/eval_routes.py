@@ -42,7 +42,7 @@ def test_fixture_takes_expected_route(pr_id: str) -> None:
     expected = load_pr(pr_id).meta.get("expected_route")
     assert expected, f"fixture {pr_id} must declare expected_route"
 
-    with TestClient(create_app()) as client:
+    with TestClient(create_app(), base_url="http://127.0.0.1:8000") as client:
         tid = client.post("/api/reviews", json={"pr_id": pr_id}).json()["thread_id"]
         deadline = time.time() + _POLL_TIMEOUT_S
         while time.time() < deadline:

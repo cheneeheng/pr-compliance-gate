@@ -6,10 +6,14 @@ They are exercised here through their real closures, without the SDK loop.
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from gate.agents import investigator as investigator_mod
 from gate.agents.investigator import _GREP_MAX_HITS, _build_tools, _Tracker, resolve_in_sandbox
 from gate.config import get_settings
 from gate.graph.state import ReviewState
@@ -132,19 +136,90 @@ async def test_grep_repo_skips_files_it_cannot_read(
 ) -> None:
     """An unreadable file in the snapshot must not abort the search."""
     (snapshot / "locked.bin").write_bytes(b"hit")
-    real_read_text = Path.read_text
+    real_open = Path.open
 
-    def _read_text(self: Path, *args: object, **kwargs: object) -> str:
+    def _open(self: Path, *args: Any, **kwargs: Any) -> Any:
         if self.name == "locked.bin":
             raise OSError("permission denied")
-        return real_read_text(self, *args, **kwargs)  # type: ignore[arg-type]
+        return real_open(self, *args, **kwargs)
 
-    monkeypatch.setattr(Path, "read_text", _read_text)
+    monkeypatch.setattr(Path, "open", _open)
     tracker = _tracker(max_tool_calls=5, max_file_chars=500)
     grep_repo = _tools(snapshot, tracker)["grep_repo"]
 
     result = await grep_repo({"pattern": "def verify"})
     assert result["content"][0]["text"] == "src/auth.py:1: def verify(sig):"
+
+
+async def _grep(root: Path, pattern: str, **kw: object) -> str:
+    result: Any = await _tools(root, _tracker(**kw))["grep_repo"]({"pattern": pattern})  # type: ignore[operator]
+    return str(result["content"][0]["text"])
+
+
+async def test_grep_repo_never_follows_a_link_out_of_the_snapshot(snapshot: Path) -> None:
+    """A pull request can commit a link, and the clone sits below the server's own .env."""
+    outside = snapshot.parent / "outside"
+    outside.mkdir()
+    (outside / ".env").write_text("KEY=canary\n", encoding="utf-8")
+    (snapshot / "notes.txt").symlink_to("../outside/.env")
+    (snapshot / "absolute.txt").symlink_to(outside / ".env")
+    (snapshot / "folder").symlink_to(outside, target_is_directory=True)
+
+    assert await _grep(snapshot, "canary") == "no matches"
+
+
+async def test_grep_repo_skips_the_git_folder(snapshot: Path) -> None:
+    (snapshot / ".git").mkdir()
+    (snapshot / ".git" / "packed-refs").write_text("def verify\n", encoding="utf-8")
+
+    assert await _grep(snapshot, "def verify") == "src/auth.py:1: def verify(sig):"
+
+
+async def test_grep_repo_answers_within_the_size_limit_and_still_shows_the_match(
+    snapshot: Path,
+) -> None:
+    """One minified line is enough to flood the context window."""
+    line = "a" * 50_000 + "needle" + "b" * 50_000
+    (snapshot / "app.min.js").write_text(f"{line}\n" * 100, encoding="utf-8")
+
+    answer = await _grep(snapshot, "needle", max_file_chars=2_000)
+
+    assert len(answer) <= 2_000
+    assert "app.min.js:1: " in answer and "needle" in answer
+
+
+@pytest.mark.parametrize("limit", ["_GREP_MAX_FILE_BYTES", "_GREP_MAX_TOTAL_BYTES"])
+async def test_grep_repo_caps_what_it_reads_and_says_so(
+    snapshot: Path, monkeypatch: pytest.MonkeyPatch, limit: str
+) -> None:
+    """Silence would read as "not in the repository", which an author can arrange with padding."""
+    (snapshot / "big.txt").write_text("x" * 5_000 + "\nneedle\n", encoding="utf-8")
+    monkeypatch.setattr(investigator_mod, limit, 1_000, raising=False)
+
+    answer = await _grep(snapshot, "needle")
+
+    assert "big.txt" not in answer
+    assert "size limit" in answer
+
+
+async def test_grep_repo_leaves_the_event_loop_free(
+    snapshot: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first file read waits for something only a running event loop can do."""
+    loop_ran = threading.Event()
+    waited: list[bool] = []
+    real_open = Path.open
+
+    def _open(self: Path, *args: Any, **kwargs: Any) -> Any:
+        waited.append(loop_ran.wait(timeout=1))
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", _open)
+    asyncio.get_running_loop().call_soon(loop_ran.set)
+
+    await _grep(snapshot, "def verify")
+
+    assert waited and all(waited)
 
 
 async def test_list_dir_marks_directories_and_defaults_to_the_root(snapshot: Path) -> None:
@@ -155,6 +230,18 @@ async def test_list_dir_marks_directories_and_defaults_to_the_root(snapshot: Pat
     (snapshot / "empty").mkdir()
     assert (await list_dir({"path": "empty"}))["content"][0]["text"] == "(empty)"
     assert (await list_dir({"path": "src/auth.py"}))["is_error"]  # not a directory
+
+
+async def test_list_dir_caps_its_answer_like_a_file_read(snapshot: Path) -> None:
+    (snapshot / "many").mkdir()
+    for i in range(200):
+        (snapshot / "many" / f"file-{i:03}.txt").touch()
+    list_dir = _tools(snapshot, _tracker(max_file_chars=100))["list_dir"]
+
+    text = (await list_dir({"path": "many"}))["content"][0]["text"]
+
+    assert text.startswith("file-000.txt") and text.endswith("file-199.txt")
+    assert "[... truncated" in text and len(text) < 200
 
 
 async def test_every_tool_refuses_once_the_budget_is_spent(snapshot: Path) -> None:

@@ -15,6 +15,8 @@ extraction below is duck-typed on purpose to tolerate minor surface drift.
 
 from __future__ import annotations
 
+import asyncio
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -53,6 +55,10 @@ _ALLOWED_TOOLS = [
     f"mcp__{_SERVER_NAME}__run_semgrep",
 ]
 _GREP_MAX_HITS = 40
+_GREP_MAX_LINE_CHARS = 300
+# What one search reads. The tree is the pull request author's, so neither has a natural bound.
+_GREP_MAX_FILE_BYTES = 1_000_000
+_GREP_MAX_TOTAL_BYTES = 50_000_000
 
 
 @dataclass
@@ -97,6 +103,50 @@ def resolve_in_sandbox(root: Path, path_str: str) -> Path | None:
     """
     candidate = (root / path_str).resolve()
     return candidate if candidate.is_relative_to(root) else None
+
+
+def _own_files(root: Path) -> Iterator[Path]:
+    """Every regular file of the snapshot, without ``.git`` and without following any link.
+
+    A link inside the snapshot loses nothing by being skipped: its target is visited as itself.
+    """
+    for folder, subfolders, names in os.walk(root):
+        subfolders[:] = sorted(name for name in subfolders if name != ".git")
+        for name in sorted(names):
+            file = Path(folder, name)
+            if file.is_file() and not file.is_symlink():
+                yield file
+
+
+def _grep(root: Path, pattern: str, max_chars: int) -> str:
+    """Substring search over the snapshot, bounded in what it reads and in what it returns.
+
+    Blocking; the tool runs it in a thread. A search that hit a size limit says so first, because
+    "no matches" alone would let an author hide code behind padding.
+    """
+    hits: list[str] = []
+    notes: list[str] = []
+    remaining = _GREP_MAX_TOTAL_BYTES
+    for file in _own_files(root):
+        limit = min(_GREP_MAX_FILE_BYTES, remaining)
+        try:
+            with file.open("rb") as handle:
+                data = handle.read(limit + 1)
+        except OSError:
+            continue
+        if len(data) > limit:
+            notes = ["[incomplete: content past the search's size limit was not searched]"]
+            data = data[:limit]
+        remaining -= len(data)
+        for i, line in enumerate(data.decode(errors="replace").splitlines(), start=1):
+            at = line.find(pattern)
+            if at >= 0 and len(hits) < _GREP_MAX_HITS:
+                start = max(0, at - _GREP_MAX_LINE_CHARS // 2)
+                shown = line[start : start + _GREP_MAX_LINE_CHARS].strip()
+                hits.append(f"{file.relative_to(root).as_posix()}:{i}: {shown}")
+        if len(hits) >= _GREP_MAX_HITS:
+            break
+    return "\n".join([*notes, *(hits or ["no matches"])])[:max_chars]
 
 
 @contextmanager
@@ -156,23 +206,7 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             pattern = str(args.get("pattern", ""))
             if not pattern:
                 return _tool_text("empty pattern", is_error=True)
-            hits: list[str] = []
-            for file in sorted(root.rglob("*")):
-                if not file.is_file():
-                    continue
-                try:
-                    for i, line in enumerate(
-                        file.read_text(encoding="utf-8", errors="replace").splitlines(), start=1
-                    ):
-                        if pattern in line:
-                            hits.append(f"{file.relative_to(root).as_posix()}:{i}: {line.strip()}")
-                            if len(hits) >= _GREP_MAX_HITS:
-                                break
-                except OSError:
-                    continue
-                if len(hits) >= _GREP_MAX_HITS:
-                    break
-            return _tool_text("\n".join(hits) if hits else "no matches")
+            return _tool_text(await asyncio.to_thread(_grep, root, pattern, tracker.max_file_chars))
 
     @tool("list_dir", "List entries of a directory inside the repo snapshot.", {"path": str})
     async def list_dir(args: dict[str, object]) -> dict[str, object]:
@@ -186,7 +220,7 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
                     f"no such directory in snapshot: {args.get('path')!r}", is_error=True
                 )
             entries = sorted(f"{p.name}/" if p.is_dir() else p.name for p in path.iterdir())
-            return _tool_text("\n".join(entries) if entries else "(empty)")
+            return _tool_text(_truncate("\n".join(entries) or "(empty)", tracker.max_file_chars))
 
     @tool(
         "run_semgrep",
@@ -218,7 +252,8 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             if reason is not None:
                 return _tool_text(f"semgrep unavailable: {reason}", is_error=True)
             tracker.static_findings.extend(findings[: tracker.max_semgrep_results])
-            return _tool_text(render_semgrep(findings, tracker.max_semgrep_results))
+            answer = render_semgrep(findings, tracker.max_semgrep_results)
+            return _tool_text(_truncate(answer, tracker.max_file_chars))
 
     return [read_file, grep_repo, list_dir, run_semgrep_tool]
 
@@ -385,11 +420,24 @@ async def _run_investigation(
             system_prompt=_system_prompt(settings),
             mcp_servers={_SERVER_NAME: _make_server(root, tracker, settings)},
             allowed_tools=_ALLOWED_TOOLS,
+            # `allowed_tools` only pre-approves; these four are what take things away. Without them
+            # the CLI offers every built-in tool (Read, Bash, WebFetch, ...) and loads the
+            # operator's settings, hooks, plugins and MCP servers. `cwd` must never be set without
+            # `setting_sources=[]`: the CLI would then run the hooks in the pull request's own
+            # `.claude/` and read its CLAUDE.md as instructions.
+            tools=[],
+            setting_sources=[],
+            strict_mcp_config=True,
+            cwd=root,
             max_turns=settings.gate_investigator_max_turns,
             # The SDK spawns the Claude Code CLI, which inherits os.environ -- and the key is
             # read from .env by pydantic-settings, which never touches os.environ. Without this
             # the sub-agent is the one component running unauthenticated.
-            env=(
+            # Attachments are off because the CLI itself expands `@/any/path` in a prompt into that
+            # file's content, with no tool involved, and the prompt lists the pull request's file
+            # names.
+            env={"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}
+            | (
                 {"ANTHROPIC_API_KEY": settings.anthropic_api_key}
                 if settings.anthropic_api_key
                 else {}
