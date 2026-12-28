@@ -6,8 +6,12 @@ point storage at throwaway paths — otherwise a stale cache from another test r
 
 from __future__ import annotations
 
+import importlib.util
 import os
+import sys
 from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -27,3 +31,15 @@ def _test_env(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture(scope="session")
+def mj() -> Any:
+    """``tests/system/measure_judgements.py``, loaded by path because it is a script."""
+    path = Path(__file__).parent / "system" / "measure_judgements.py"
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module

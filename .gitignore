@@ -19,6 +19,9 @@ checkpoints.db-*
 # Derived: shallow clones of live pull requests, re-created on demand
 data/workspaces/
 
+# Results of tests/system/measure_judgements.py
+eval-results/
+
 # Coverage
 .coverage
 
