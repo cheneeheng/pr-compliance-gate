@@ -173,7 +173,19 @@ _NOT_SHOWN = {
     ),
     "a removed submodule": (
         "diff --git a/f b/f\ndeleted file mode 160000\nindex f019661..0000000\n--- a/f\n"
-        "+++ /dev/null\n@@ -1 +0,0 @@\n-Subproject commit f01966166f8e820794755ac5b7c60fe8ebe479b0\n"
+        "+++ /dev/null\n@@ -1 +0,0 @@\n"
+        "-Subproject commit f01966166f8e820794755ac5b7c60fe8ebe479b0\n"
+    ),
+    # Git LFS keeps the file elsewhere and commits a pointer to it.
+    "a changed LFS file": (
+        "diff --git a/f b/f\nindex 1a2b3c4..5d6e7f8 100644\n--- a/f\n+++ b/f\n@@ -1,3 +1,3 @@\n"
+        " version https://git-lfs.github.com/spec/v1\n"
+        f"-oid sha256:{'1' * 64}\n-size 12\n+oid sha256:{'2' * 64}\n+size 34\n"
+    ),
+    "a new LFS file": (
+        "diff --git a/f b/f\nnew file mode 100644\nindex 0000000..5d6e7f8\n--- /dev/null\n+++ b/f\n"
+        "@@ -0,0 +1,3 @@\n+version https://git-lfs.github.com/spec/v1\n"
+        f"+oid sha256:{'2' * 64}\n+size 34\n"
     ),
     "a binary patch": (
         "diff --git a/f b/f\nindex bdc955b..8835708 100644\nGIT binary patch\n"
@@ -192,6 +204,10 @@ _SHOWN = {
     ),
     "a renamed submodule": (
         "diff --git a/old b/f\nsimilarity index 100%\nrename from old\nrename to f\n"
+    ),
+    "text about LFS": (
+        "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1,2 @@\n see https://git-lfs.github.com\n"
+        "+A pointer has a line such as `oid sha256:4d7a`.\n"
     ),
     "text that quotes git": (
         "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n"
