@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import signal
 import subprocess
 import sys
@@ -25,11 +24,9 @@ PREDEFINED = ["SEC-01", "SEC-02", "SEC-03", "LIC-01", "LIC-02", "DATA-01", "DATA
 def nobody_is_asked(monkeypatch: pytest.MonkeyPatch) -> Any:
     """Reading from a closed input raises, so a question would end the run with 2."""
     monkeypatch.setattr(sys, "stdin", None)
-    level = logging.getLogger("opentelemetry").level
     before = signal.getsignal(signal.SIGTERM)
     yield
     signal.signal(signal.SIGTERM, before)
-    logging.getLogger("opentelemetry").setLevel(level)
 
 
 def _block(pipeline: Any, description: str) -> Any:
@@ -237,22 +234,21 @@ def test_the_exit_hook_sets_the_code_of_the_review(monkeypatch: pytest.MonkeyPat
     assert codes == [1, 2, 0]
 
 
-def test_the_command_sends_traces_and_says_nothing_when_nobody_answers(
-    pipeline: Any,
-    pull_request: Any,
-    monkeypatch: pytest.MonkeyPatch,
-    capfd: pytest.CaptureFixture[str],
+@pytest.mark.parametrize("address", ["http://traces.invalid/v1/traces", None])
+def test_traces_are_sent_only_to_an_address_in_the_environment(
+    pipeline: Any, pull_request: Any, monkeypatch: pytest.MonkeyPatch, address: str | None
 ) -> None:
+    """They hold the diff, and the default address can be any program on this machine."""
     sent: list[str] = []
 
-    def _refuse(_self: object, url: str, **_kwargs: object) -> None:
+    def _post(_self: object, url: str, **_kwargs: object) -> None:
         sent.append(url)
         raise RuntimeError("nobody answers")
 
-    monkeypatch.setattr("requests.Session.post", _refuse)
+    monkeypatch.setattr("requests.Session.post", _post)
     monkeypatch.setenv("GATE_OTEL_ENABLED", "true")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://traces.invalid/v1/traces")
-    get_settings.cache_clear()
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    if address:
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", address)
     assert main([pull_request.url]) == 0
-    assert set(sent) == {"http://traces.invalid/v1/traces"}
-    assert len(capfd.readouterr().err.splitlines()) == 1
+    assert set(sent) == ({address} if address else set())

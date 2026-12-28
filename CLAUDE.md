@@ -83,6 +83,8 @@ request never loaded.
   `_OwnConnections` in `llm/models.py` is there because `ChatAnthropic` caches its HTTP client.
 - A child process is started with `start_new_session=True` and ended with `gate.runtime.stop`, which also
   ends its helpers.
+- The command traces only when `OTEL_EXPORTER_OTLP_ENDPOINT` is in the environment. The function never
+  installs a tracer.
 - Text that a pull request can influence is printed only through `_plain`, and nothing but results goes
   to stdout. The exit code 1 means a result, so nothing may raise out of `cli.main`.
 

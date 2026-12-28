@@ -73,10 +73,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _review(url: str, rules: str | None) -> int:
     # Imported here, so that a broken installation ends with 2 as well.
-    import logging
-
-    from fastapi import FastAPI
-
     from gate.config import settings_without_dotenv
     from gate.graph.results import unsettled
     from gate.review import review_pull_request
@@ -85,11 +81,10 @@ def _review(url: str, rules: str | None) -> int:
     # A CI system stops a job with SIGTERM. Like Ctrl-C, it must still remove the clone. Not set
     # before the imports: Python can lose the exception there, and nothing is on disk yet.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
-    # Tracing is on by default, and an address where nothing answers would print a stack trace.
-    logging.getLogger("opentelemetry").setLevel(logging.CRITICAL)
-    init_tracing(
-        FastAPI(), settings_without_dotenv()
-    )  # it wants an app to instrument, and there is none
+    # The spans hold the diff, so they go only to an address that was asked for. The page's default
+    # is a port on this machine, where any program can listen.
+    if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
+        init_tracing(None, settings_without_dotenv())
     try:
         results = review_pull_request(url, rules)
     finally:

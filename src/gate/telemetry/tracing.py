@@ -68,7 +68,8 @@ def _parse_headers(raw: str) -> dict[str, str]:
 
 
 def init_tracing(app: Any, settings: Settings) -> None:
-    """Install the tracer provider. Called once from the FastAPI lifespan.
+    """Install the tracer provider. Called once from the FastAPI lifespan, or with no ``app`` by the
+    command, which serves no request.
 
     ``GATE_OTEL_ENABLED=false`` installs a no-op provider instead: the app must run with the
     Langfuse container down, because a portfolio reviewer cloning the repo should not need Docker
@@ -97,7 +98,8 @@ def init_tracing(app: Any, settings: Settings) -> None:
     # on it succeeding (see the `_provider` comment).
     trace.set_tracer_provider(provider)
     # Request spans for the API surface. Deliberately NOT the parent of a graph run (see 1).
-    FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
+    if app is not None:
+        FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
     _provider = provider
 
 

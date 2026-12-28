@@ -84,6 +84,9 @@ with a backup, a log below its cache folder with the names of the tools it calle
 
 ## In a CI job
 
+The command sends traces only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set in the environment. They hold the
+diff.
+
 Set the key and the token in the environment of the job. A value there wins over a `.env` file that the
 pull request brings, and the command names such a file when there is one.
 
