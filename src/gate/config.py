@@ -7,6 +7,7 @@ process environment are read exactly once. ``tests/conftest.py`` calls
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -20,13 +21,20 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ModelEffort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
-class Settings(BaseSettings):
-    """All runtime configuration for the compliance gate."""
+class _Secrets(BaseSettings):
+    """What a review without the page takes from ``.env``, and nothing else."""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    # Secrets
-    anthropic_api_key: str = ""
+    anthropic_api_key: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
+    # A read-only PAT with `contents:read` + `pull_requests:read`. No write scopes: the gate never
+    # comments, labels or merges. That is a security posture, not an omission.
+    # Optional for public pull requests, where it only raises GitHub's rate limit.
+    gate_github_token: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
+
+
+class Settings(_Secrets):
+    """All runtime configuration for the compliance gate."""
 
     # Storage
     gate_db_path: Path = Path("checkpoints.db")
@@ -75,11 +83,7 @@ class Settings(BaseSettings):
     # Used only to build the UI's trace deep-link; server config, never review state.
     gate_langfuse_ui_base: str = "http://localhost:3000"
 
-    # Live GitHub intake. The token is a read-only PAT with `contents:read` +
-    # `pull_requests:read`. No write scopes: the gate never comments, labels or merges. That is a
-    # security posture, not an omission.
-    # Optional for public pull requests, where it only raises GitHub's rate limit.
-    gate_github_token: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
+    # Live GitHub intake.
     gate_gh_max_files: int = 300
     # Clone cache. Resolved to a writable location, never inside `gate/_bundled/` — an installed
     # wheel's package directory may be read-only, and a clone cache does not belong in it.
@@ -99,7 +103,33 @@ class Settings(BaseSettings):
     gate_semgrep_rules_dir: Path | None = None  # overrides the asset-resolved default
 
 
+def settings_without_dotenv() -> Settings:
+    """The settings of a review without the page: only the key and the token may come from ``.env``.
+
+    Such a review can run in a checkout of the pull request it reviews. A ``.env`` that the pull
+    request brings must not pick the rules, the models or the address of the traces.
+    """
+    return Settings(_env_file=None, **_Secrets().model_dump())
+
+
 @lru_cache
-def get_settings() -> Settings:
-    """Return the process-wide settings singleton (cached; cleared in tests)."""
+def _shared_settings() -> Settings:
     return Settings()
+
+
+_own_settings: ContextVar[Settings | None] = ContextVar("gate_settings", default=None)
+
+
+def use_settings(settings: Settings) -> None:
+    """Let ``get_settings`` return ``settings`` in the running task and the tasks it starts, so that
+    one review has settings of its own next to the page or to other reviews."""
+    _own_settings.set(settings)
+
+
+def get_settings() -> Settings:
+    """The settings of this review if it has its own, else the process-wide ones (cached; cleared
+    in tests)."""
+    return _own_settings.get() or _shared_settings()
+
+
+get_settings.cache_clear = _shared_settings.cache_clear  # type: ignore[attr-defined]

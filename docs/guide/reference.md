@@ -47,6 +47,17 @@ The detail response is the full review state plus two added fields: `status` (de
 `langfuse_ui_base` (server config, empty when tracing is disabled). Review state itself is
 documented below.
 
+## Command and Python function
+
+| Call | Gives |
+|---|---|
+| `pr-compliance-gate URL [--rules FOLDER]` | One line per rule on standard output. Exit code `0` when no rule is `broken` or `undecided`, `1` when one is, `2` with the cause on the error stream when the pull request was not reviewed. |
+| `gate.review.review_pull_request(pr_url, rules=None)` | A list of `RuleResult(policy_id, result, reason)`, one per rule. Raises `gate.review.ReviewError` with the cause when the pull request was not reviewed. |
+
+Both run the pipeline of the page, never wait for a person, and keep no review. Every setting except the
+key and the token comes from the environment only, not from `.env`.
+See [HT-07](how-to/HT-07-review-without-the-page.md).
+
 ## Review state
 
 One `ReviewState` object per review, checkpointed to SQLite after every pipeline step. It is the

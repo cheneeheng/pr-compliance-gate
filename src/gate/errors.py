@@ -39,6 +39,10 @@ class IncompleteAnswerError(GateError):
     """A model stopped before its answer was complete. A specialist's rules become undecided."""
 
 
+class ReviewError(GateError):
+    """``review_pull_request`` could not review the pull request. The message is the cause."""
+
+
 class PolicyIndexError(GateError):
     """The policy index or corpus is missing, malformed, or has an unlabelled heading.
 

@@ -47,7 +47,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from opentelemetry.trace import Link, NoOpTracerProvider, Span, SpanContext
 
-from gate.config import Settings
+from gate.config import Settings, get_settings
 
 _TRACER_NAME = "gate"
 
@@ -68,7 +68,8 @@ def _parse_headers(raw: str) -> dict[str, str]:
 
 
 def init_tracing(app: Any, settings: Settings) -> None:
-    """Install the tracer provider. Called once from the FastAPI lifespan.
+    """Install the tracer provider. Called once from the FastAPI lifespan, or with no ``app`` by the
+    command, which serves no request.
 
     ``GATE_OTEL_ENABLED=false`` installs a no-op provider instead: the app must run with the
     Langfuse container down, because a portfolio reviewer cloning the repo should not need Docker
@@ -97,7 +98,8 @@ def init_tracing(app: Any, settings: Settings) -> None:
     # on it succeeding (see the `_provider` comment).
     trace.set_tracer_provider(provider)
     # Request spans for the API surface. Deliberately NOT the parent of a graph run (see 1).
-    FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
+    if app is not None:
+        FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
     _provider = provider
 
 
@@ -114,8 +116,12 @@ def tracer() -> trace.Tracer:
     # `_provider`, never `trace.get_tracer_provider()`: the OTel global stays pinned to the first
     # provider ever set (see the `_provider` comment above), so reading it back would keep
     # exporting after `GATE_OTEL_ENABLED=false` swapped in the no-op. The global is the fallback
-    # only for callers outside a lifespan — before `init_tracing`, or after `shutdown_tracing`.
+    # only for callers outside a lifespan — before `init_tracing`, after `shutdown_tracing`, or in
+    # a program that calls `review_pull_request`, whose own provider then gets the spans. They hold
+    # the diff, so the kill switch counts there too.
     provider = _provider
+    if provider is None and not get_settings().gate_otel_enabled:
+        provider = NoOpTracerProvider()
     return provider.get_tracer(_TRACER_NAME) if provider else trace.get_tracer(_TRACER_NAME)
 
 

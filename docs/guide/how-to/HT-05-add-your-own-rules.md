@@ -29,6 +29,9 @@
 
 3. Restart the server.
 
+Without the server, `pr-compliance-gate URL --rules /etc/gate-rules` does the same for one review: see
+[HT-07](HT-07-review-without-the-page.md).
+
 **Verify:** the log line `policies_loaded` lists your ids next to the predefined ones. A warning
 `own_rules_not_read` names each subfolder and each file that is not `*.md`: rules in them are not used.
 
@@ -53,8 +56,8 @@ The error names the cause:
 
 | Message | Fix |
 |---|---|
-| `GATE_EXTRA_POLICY_DIR cannot be read` | The folder is missing or not readable. Correct the path. |
-| `GATE_EXTRA_POLICY_DIR holds no rule` | Put a `*.md` file directly in the folder. Subfolders and other file types are not read. |
+| `the folder with your own rules … cannot be read` | The folder is missing or not readable. Correct the path. |
+| `the folder with your own rules … holds no rule` | Put a `*.md` file directly in the folder. Subfolders and other file types are not read. |
 | `… holds no rule` | The file has no `##` heading. Add a rule, or move the file out of the folder. |
 | `heading '…' … has no policy id` | Start the heading with an id in the form above. |
 | `… is not read as a rule` | A heading with an id has one `#` or more than two. Use two. |

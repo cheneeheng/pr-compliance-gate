@@ -24,7 +24,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field
 
-from gate.graph.state import EscalationRecord, PRRef
+from gate.graph.state import EscalationRecord, PRRef, ReviewState, initial_state
 
 
 class PRPayload(BaseModel):
@@ -41,6 +41,25 @@ class PRPayload(BaseModel):
     # Set instead of a diff when load failed. The background task seeds it into the initial
     # state and the intake short-circuit does the routing; `load` itself cannot route.
     escalation: EscalationRecord | None = None
+
+
+def seeded_state(
+    payload: PRPayload,
+    source_name: Literal["fixture", "github"],
+    thread_id: str,
+    trace_id: str | None,
+) -> ReviewState:
+    """The state a review starts from. One place, so the page and ``review_pull_request`` review the
+    same thing: the ``intake`` node fetches nothing, and what is not seeded here is not reviewed."""
+    state = initial_state(payload.pr_id, thread_id)
+    state.trace_id = trace_id  # seeded before ainvoke, so it is in the first checkpoint
+    state.source = source_name
+    state.pr_ref = payload.ref
+    state.workspace_path = payload.workspace_path
+    state.diff = payload.diff
+    state.files_changed = payload.files_changed
+    state.escalation = payload.escalation
+    return state
 
 
 class PRSource(Protocol):

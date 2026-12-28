@@ -22,7 +22,7 @@ from gate.config import Settings
 from gate.graph.state import Severity, StaticFinding
 from gate.logging import get_logger
 from gate.paths import RULES_DIR
-from gate.runtime import UNSUPPORTED_LOOP_REASON, loop_supports_subprocess
+from gate.runtime import UNSUPPORTED_LOOP_REASON, loop_supports_subprocess, stop
 
 log = get_logger(__name__)
 
@@ -105,7 +105,10 @@ async def run_semgrep(
     ]
     try:
         process = await asyncio.create_subprocess_exec(
-            *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+            *argv,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            start_new_session=True,
         )
     except (FileNotFoundError, NotImplementedError) as exc:
         return [], f"semgrep binary not available ({exc.__class__.__name__})"
@@ -115,8 +118,9 @@ async def run_semgrep(
             process.communicate(), timeout=settings.gate_semgrep_timeout_s + 5
         )
     except TimeoutError:
-        process.kill()
         return [], f"timed out after {settings.gate_semgrep_timeout_s:.0f}s"
+    finally:
+        await stop(process)  # still runs after a timeout, or when the review was cancelled
 
     if process.returncode not in _OK_RETURN_CODES:
         detail = stderr.decode(errors="replace").strip().splitlines()

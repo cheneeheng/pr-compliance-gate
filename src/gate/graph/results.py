@@ -15,6 +15,11 @@ def rule_results(state: ReviewState) -> list[RuleResult]:
     return [_judge(state, chunk.policy_id) for chunk in state.policy_context]
 
 
+def unsettled(results: list[RuleResult]) -> bool:
+    """True if a rule is broken or undecided, so the gate may not approve by itself."""
+    return any(r.result in (RuleOutcome.broken, RuleOutcome.undecided) for r in results)
+
+
 def contested(findings: list[Finding]) -> bool:
     """True if the specialists rate one rule, the one all ``findings`` are on, differently."""
     return len({f.specialist for f in findings}) > 1 and len({f.severity for f in findings}) > 1

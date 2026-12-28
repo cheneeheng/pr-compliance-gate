@@ -8,6 +8,7 @@ every call. The API middleware sets it at the boundary.
 from __future__ import annotations
 
 import logging
+import sys
 from contextvars import ContextVar
 from typing import cast
 
@@ -41,8 +42,12 @@ def _inject_trace_context(_logger: WrappedLogger, _method: str, event_dict: Even
     return event_dict
 
 
-def configure_logging(level: int = logging.INFO) -> None:
-    """Configure structlog once at startup. Idempotent."""
+def configure_logging(level: int = logging.INFO, *, stderr: bool = False) -> None:
+    """Configure structlog once at startup. Idempotent.
+
+    ``stderr=True`` keeps stdout free for results. Loggers are not cached, because a cached one
+    keeps its first settings, also when the program that called the gate configures structlog later.
+    """
     structlog.configure(
         wrapper_class=structlog.make_filtering_bound_logger(level),
         processors=[
@@ -53,7 +58,7 @@ def configure_logging(level: int = logging.INFO) -> None:
             structlog.processors.TimeStamper(fmt="iso"),
             structlog.processors.KeyValueRenderer(key_order=["timestamp", "level", "event"]),
         ],
-        cache_logger_on_first_use=True,
+        logger_factory=lambda *_: structlog.PrintLogger(sys.stderr if stderr else sys.stdout),
     )
 
 

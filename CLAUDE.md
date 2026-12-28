@@ -20,6 +20,7 @@ uv sync --extra semgrep                   # optional: the investigator's static-
 cp .env.example .env                      # then set ANTHROPIC_API_KEY (+ GATE_GITHUB_TOKEN for private PRs)
 docker compose -f docker-compose.langfuse.yml up -d   # optional: trace backend
 uv run uvicorn gate.api.app:app           # serve API + UI at http://127.0.0.1:8000
+uv run pr-compliance-gate URL [--rules FOLDER]        # one review without the page: PAID, exit 0/1/2
 # NOTE: no --reload. On Windows it selects a SelectorEventLoop, which cannot spawn a
 # subprocess, and three things need one: the Agent SDK investigator, the workspace clone, and
 # semgrep. All three call `gate.runtime.loop_supports_subprocess()` first.
@@ -63,6 +64,30 @@ must never be load-bearing for coverage.
 The system is a **LangGraph state machine** (`src/gate/graph/`) checkpointed to SQLite after
 every node, fronted by a thin FastAPI app (`src/gate/api/`) that runs graph invocations as
 background tasks and polls state.
+
+### Three ways to ask, one path
+
+The page (`api/`), the function `review_pull_request` (`review.py`) and the command (`cli.py`, which calls
+the function) run the same graph. Keep it so: `seeded_state` builds the first state for all of them, and
+`unsettled` decides both the route to a person and the exit code. The function never resumes the graph. It
+returns the results that stand in the state at the human gate, and raises `ReviewError` when the pull
+request never loaded.
+
+- Without the page only `ANTHROPIC_API_KEY` and `GATE_GITHUB_TOKEN` may come from `.env`
+  (`settings_without_dotenv`), because the working folder can be a checkout of the pull request, whose
+  `.env` would then pick the rules, the models or the trace address. The page reads its whole `.env`.
+- The function gives its review these settings with `use_settings`, a context variable that `get_settings()`
+  looks at first. Read settings only through `get_settings()`, or a review falls back to the page's.
+- Each call has an event loop of its own, so two calls must never share an asyncio object through a module
+  global or a cache. The locks in `workspace.py` are per target folder for that reason.
+  `_OwnConnections` in `llm/models.py` is there because `ChatAnthropic` caches its HTTP client.
+- A child process is started with `start_new_session=True` and ended with `gate.runtime.stop`, which also
+  ends its helpers.
+- The command traces only when `OTEL_EXPORTER_OTLP_ENDPOINT` is in the environment. The function never
+  installs a tracer.
+- Text that a pull request can influence is printed only through `_plain`, and nothing but results goes
+  to stdout. The exit code 1 means a result, so nothing may raise out of `cli.main`.
+  One stop often sends two signals, so the first ends the review and the next must not stop the clean-up.
 
 ### The graph is the whole application
 
@@ -166,7 +191,8 @@ Key invariants:
   SDK. `grep_repo` walks the tree instead of taking a path, so it has its own guard: `_own_files`
   skips `.git` and every link. Anything new that walks the workspace goes through it.
 - **Nothing but those four tools**: `ClaudeAgentOptions` sets `tools=[]`, `setting_sources=[]`,
-  `strict_mcp_config=True`, `cwd=<workspace>` and `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`.
+  `strict_mcp_config=True`, `cwd=<workspace>`, `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` and
+  `CLAUDE_CODE_SKIP_PROMPT_HISTORY=1` (no transcript of the prompt on disk).
   `allowed_tools` alone only pre-approves. Never set `cwd` without `setting_sources=[]`: the CLI
   would then run the hooks in the pull request's own `.claude/`. The attachments switch is there
   because the CLI expands `@path` in a prompt into the file's content without any tool.
@@ -212,7 +238,7 @@ this survives process restarts.
 ## Conventions specific to this repo
 
 - **Config**: all knobs are env-driven via `pydantic-settings` (`config.py`, `GATE_*` prefix).
-  `get_settings()` is `lru_cache`d — tests must `get_settings.cache_clear()` (conftest does this).
+  The process-wide `get_settings()` is cached — tests must `get_settings.cache_clear()` (conftest does this).
 - **Paths**: never use CWD-relative paths for shipped assets. `paths.py` anchors them to
   `ASSET_ROOT`, resolved from `__file__` — the wheel's bundled copy (`gate/_bundled/`, populated by
   hatch `force-include`) when present, else the repo root. `data/`, `static/` and `rules/` are all

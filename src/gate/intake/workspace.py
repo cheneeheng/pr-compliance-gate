@@ -23,7 +23,7 @@ from weakref import WeakValueDictionary
 
 from gate.config import Settings
 from gate.logging import get_logger
-from gate.runtime import UNSUPPORTED_LOOP_REASON, loop_supports_subprocess
+from gate.runtime import UNSUPPORTED_LOOP_REASON, loop_supports_subprocess, stop
 
 log = get_logger(__name__)
 
@@ -45,9 +45,11 @@ _GIT_OPTIONS = (
 )
 _AUTH_ENV = "GATE_GIT_AUTH_HEADER"
 
-# One lock per SHA being cloned, so a second review of the same head waits instead of deleting the
-# first one's unfinished directory. Weak, so a lock lives only as long as someone holds it.
-_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+# One lock per directory being written, so a second review of the same head waits instead of
+# deleting the first one's unfinished directory. Not per SHA: two threads that review one head, each
+# into a directory of its own, would then share a lock across two event loops, which can hang. Weak,
+# so a lock lives only as long as someone holds it.
+_locks: WeakValueDictionary[Path, asyncio.Lock] = WeakValueDictionary()
 
 
 class WorkspaceError(Exception):
@@ -77,8 +79,12 @@ async def _git(*args: str, cwd: Path | None = None, clone_url: str = "", token: 
         env=env,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
     )
-    _, stderr = await process.communicate()
+    try:
+        _, stderr = await process.communicate()
+    finally:
+        await stop(process)  # still runs only when this call was cancelled
     if process.returncode != 0:
         raise WorkspaceError(f"git {args[0]} failed: {stderr.decode(errors='replace').strip()}")
 
@@ -94,7 +100,7 @@ async def materialize(clone_url: str, head_sha: str, settings: Settings) -> Path
         # Same trap as the Agent SDK: a bare NotImplementedError with an empty message.
         raise WorkspaceError(f"cannot clone: {UNSUPPORTED_LOOP_REASON}")
 
-    async with _locks.setdefault(head_sha, asyncio.Lock()):
+    async with _locks.setdefault(settings.gate_workspace_dir / head_sha, asyncio.Lock()):
         return await _materialize_locked(clone_url, head_sha, settings)
 
 
@@ -116,7 +122,7 @@ async def _materialize_locked(clone_url: str, head_sha: str, settings: Settings)
         )
         await git("fetch", "--depth", "1", "origin", head_sha, cwd=target)
         await git("checkout", "--force", head_sha, cwd=target)
-    except WorkspaceError:
+    except BaseException:  # a cancelled run must not leave its half either
         shutil.rmtree(target, ignore_errors=True)
         raise
     complete.touch()

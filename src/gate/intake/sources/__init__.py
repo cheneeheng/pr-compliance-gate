@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 from gate.errors import InvalidPRRefError
-from gate.intake.sources.base import PRPayload, PRSource
+from gate.intake.sources.base import PRPayload, PRSource, seeded_state
 from gate.intake.sources.fixture import FixturePRSource
 from gate.intake.sources.github import GitHubSource
 
-__all__ = ["PRPayload", "PRSource", "FixturePRSource", "GitHubSource", "select_source"]
+__all__ = [
+    "PRPayload",
+    "PRSource",
+    "FixturePRSource",
+    "GitHubSource",
+    "seeded_state",
+    "select_source",
+]
 
 
 def select_source(pr_id: str | None, pr_url: str | None) -> tuple[PRSource, str]:
