@@ -108,6 +108,22 @@ async def test_a_diff_over_the_limit_leaves_no_rule_passed(pipeline: Any) -> Non
     assert _of(values, "undecided") == _ALL - {"SEC-02"}
 
 
+async def test_a_file_the_diff_does_not_show_leaves_no_rule_passed(pipeline: Any) -> None:
+    """One line in .gitattributes hides a Python file like this."""
+    values = await pipeline.run(
+        diff="diff --git a/.gitattributes b/.gitattributes\n+auth.py -diff\n"
+        "diff --git a/auth.py b/auth.py\nindex b917a72..d0e0fd6 100644\n"
+        "Binary files a/auth.py and b/auth.py differ\n",
+        files_changed=[".gitattributes", "auth.py"],
+    )
+    assert values["waits"] and values.get("verdict") is None
+    assert _of(values, "undecided") == _ALL
+    not_shown = "the diff does not show the content of: auth.py"
+    assert {r.reason for r in values["rule_results"]} == {not_shown}
+    assert values["escalation"].reason == "diff_truncated"
+    assert values["escalation"].detail == not_shown
+
+
 async def test_a_specialist_that_ran_out_of_time_leaves_its_rules_undecided(
     pipeline: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -9,16 +9,27 @@ import pytest
 
 from gate.errors import FixtureError
 from gate.intake import loader
-from gate.intake.loader import _parse_changed_files, _read_fixture_dir, list_prs, load_pr
+from gate.intake.loader import _read_fixture_dir, list_prs, load_pr
+from gate.llm.models import unseen_part
 
 
-def test_parse_changed_files_extracts_post_image_paths() -> None:
+def test_a_sample_lists_the_new_names_as_the_check_for_unseen_files_reads_them(
+    tmp_path: Path,
+) -> None:
+    """A name that the two read differently sends the sample to a person without a cause."""
     diff = (
-        "diff --git a/src/old.py b/src/new.py\n"
-        "--- a/src/old.py\n+++ b/src/new.py\n"
-        "diff --git a/pyproject.toml b/pyproject.toml\n"
+        "diff --git a/src/old.py b/src/new.py\nsimilarity index 100%\n"
+        "rename from src/old.py\nrename to src/new.py\n"
+        "diff --git a/a b/c.py b/a b/c.py\n+x\n"
+        'diff --git "a/\\303\\251.py" "b/\\303\\251.py"\n+x\n'
     )
-    assert _parse_changed_files(diff) == ["src/new.py", "pyproject.toml"]
+    (tmp_path / "meta.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "diff.patch").write_text(diff, encoding="utf-8")
+
+    files = _read_fixture_dir(tmp_path).files_changed
+
+    assert files == ["src/new.py", "a b/c.py", "é.py"]
+    assert unseen_part(diff, files, 1000) == ""
 
 
 def test_load_pr_reads_real_fixture() -> None:
