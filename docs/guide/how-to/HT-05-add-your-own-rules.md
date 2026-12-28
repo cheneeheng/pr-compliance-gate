@@ -29,7 +29,8 @@
 
 3. Restart the server.
 
-**Verify:** the log line `policies_loaded` lists your ids next to the predefined ones.
+**Verify:** the log line `policies_loaded` lists your ids next to the predefined ones. A warning
+`own_rules_not_read` names each subfolder and each file that is not `*.md`: rules in them are not used.
 
 ## Rule ids
 

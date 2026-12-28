@@ -191,3 +191,8 @@ def validate_policy_index(settings: Settings | None = None) -> None:
             )
         seen[chunk.policy_id] = chunk.source_file
     log.info("policies_loaded", ids=list(seen))
+    # Here and not in `_extra_chunks`, which runs again for every review.
+    if settings.gate_extra_policy_dir is not None:
+        for path in sorted(settings.gate_extra_policy_dir.iterdir()):
+            if path.suffix.lower() != ".md":
+                log.warning("own_rules_not_read", path=str(path), reason="not a *.md file")

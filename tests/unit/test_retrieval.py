@@ -9,6 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import structlog
+from structlog.testing import capture_logs
 
 from gate.config import Settings
 from gate.errors import PolicyIndexError
@@ -292,6 +294,20 @@ def test_a_sub_heading_without_an_id_stays_part_of_its_rule(corpus: Path) -> Non
     validate_policy_index(settings)
     (rule,) = retrieve(_classification("docs"), settings)
     assert "### Examples" in rule.text and "# Notes" in rule.text
+
+
+def test_what_is_not_read_in_the_own_folder_is_named_in_a_warning(
+    corpus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A fresh logger: the module's own one is cached once an app test has configured logging.
+    monkeypatch.setattr(retrieval_mod, "log", structlog.get_logger())
+    settings = _own(corpus, a="## PRIV-01 — A\n")
+    (corpus / "own" / "more").mkdir()
+    (corpus / "own" / "rules.txt").write_text("## PRIV-02 — B\n", encoding="utf-8")
+    with capture_logs() as logs:
+        validate_policy_index(settings)
+    warned = [Path(entry["path"]).name for entry in logs if entry["log_level"] == "warning"]
+    assert warned == ["more", "rules.txt"]
 
 
 def test_an_own_folder_that_cannot_be_read_stops_the_start(corpus: Path) -> None:
