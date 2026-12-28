@@ -221,9 +221,9 @@ _CUT_MARKER = re.compile(r"^\[\.\.\. truncated \d+ chars \.\.\.\]$", re.MULTILIN
 def cut_files(diff: str, files_changed: list[str], max_chars: int) -> list[str]:
     """The changed files that :func:`truncate_diff_by_file` does not show whole.
 
-    ``files_changed`` finds what an earlier cut already removed: GitHub intake shortens the diff
-    before it reaches the graph. It counts only when the diff has fewer files than the list, because
-    git quotes unusual names and the two spellings then differ.
+    ``files_changed`` finds a file that the source lists and the diff does not hold at all, whatever
+    left it out. It counts only when the diff has fewer files than the list, because git quotes
+    unusual names and the two spellings then differ.
     """
     shown = truncate_diff_by_file(diff, max_chars)
     sections = _sections(diff)
