@@ -84,11 +84,15 @@ with a backup, a log below its cache folder with the names of the tools it calle
 
 ## In a CI job
 
-Use the installed command, or `uvx`:
+Use the installed command, or `uvx`. The line is the same in PowerShell:
 
 ```bash
-uvx --from git+https://github.com/cheneeheng/pr-compliance-gate pr-compliance-gate URL
+uvx --from "pr-compliance-gate[semgrep] @ git+https://github.com/cheneeheng/pr-compliance-gate" pr-compliance-gate URL
 ```
+
+`[semgrep]` adds the scanner of the investigation. Without it a review still ends, and no scan runs. To
+install the command for good, use `uv tool install --with-executables-from semgrep` with the same quoted
+text, because the gate looks for `semgrep` on the path.
 
 Never write `uv run pr-compliance-gate` in a checkout of the pull request. `uv run` first installs the
 project of that folder and then runs the command from it, so it runs code that the pull request brought,
