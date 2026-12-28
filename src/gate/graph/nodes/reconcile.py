@@ -22,12 +22,11 @@ re-entrant checkpoint resume can't double-count.
 from __future__ import annotations
 
 from gate.config import get_settings
-from gate.graph.results import contested, rule_results
+from gate.graph.results import contested, rule_results, unsettled
 from gate.graph.state import (
     EscalationRecord,
     Finding,
     ReviewState,
-    RuleOutcome,
     Severity,
 )
 from gate.logging import get_logger
@@ -116,10 +115,7 @@ async def reconcile(state: ReviewState) -> dict[str, object]:
     # Rule 6: the gate approves by itself only when no rule is broken or undecided, whatever the
     # steps above missed. And a person who asked for more information decides: approve and reject go
     # straight to the verdict, so any decision seen here is a request_info.
-    unsettled = any(
-        r.result in (RuleOutcome.broken, RuleOutcome.undecided) for r in rule_results(state)
-    )
-    if unsettled or state.human_decision is not None:
+    if unsettled(rule_results(state)) or state.human_decision is not None:
         return _route(state, ROUTE_HUMAN_GATE)
 
     # Rule 7: clean.

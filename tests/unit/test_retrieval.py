@@ -265,7 +265,7 @@ def test_what_is_not_read_in_the_own_folder_is_named_in_a_warning(
 def test_an_own_folder_that_cannot_be_read_stops_the_start(corpus: Path) -> None:
     for folder in (corpus / "absent", corpus / "index.yaml"):  # missing, and not a folder
         settings = Settings(gate_policy_index=corpus / "index.yaml", gate_extra_policy_dir=folder)
-        with pytest.raises(PolicyIndexError, match="GATE_EXTRA_POLICY_DIR cannot be read"):
+        with pytest.raises(PolicyIndexError, match=r"GATE_EXTRA_POLICY_DIR\) cannot be read"):
             validate_policy_index(settings)
 
 

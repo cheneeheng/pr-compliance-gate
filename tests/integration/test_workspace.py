@@ -231,6 +231,35 @@ async def test_a_private_repository_without_a_token_fails_without_asking_anyone(
     assert not asked.exists()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="only POSIX has process groups")
+async def test_a_cancelled_clone_leaves_no_git_process_and_no_folder(tmp_path: Path) -> None:
+    """git downloads in helper processes, which go on writing when only git itself is killed."""
+    asked, release = threading.Event(), threading.Event()
+
+    class _Hang(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            asked.set()
+            release.wait(30)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Hang)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}/acme.git"
+    settings = _settings(tmp_path)
+    try:
+        clone = asyncio.create_task(materialize(url, "c" * 40, settings))
+        assert await asyncio.to_thread(asked.wait, 30)
+        clone.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await clone
+        processes = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
+        assert url not in processes
+        assert list(settings.gate_workspace_dir.iterdir()) == []
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+
+
 async def test_a_non_sha_ref_is_refused(tmp_path: Path) -> None:
     """Branch names legitimately contain `/` and can contain `..` — using one as a path component
     is a traversal bug waiting to happen."""

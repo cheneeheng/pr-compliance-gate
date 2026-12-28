@@ -472,7 +472,8 @@ async def _run_investigation(
             # Attachments are off because the CLI itself expands `@/any/path` in a prompt into that
             # file's content, with no tool involved, and the prompt lists the pull request's file
             # names.
-            env={"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}
+            # And the CLI would keep a transcript, the prompt included, below ~/.claude/projects.
+            env={"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1", "CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1"}
             | (
                 {"ANTHROPIC_API_KEY": settings.anthropic_api_key}
                 if settings.anthropic_api_key

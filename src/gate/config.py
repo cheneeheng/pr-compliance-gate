@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     # Secrets
-    anthropic_api_key: str = ""
+    anthropic_api_key: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
 
     # Storage
     gate_db_path: Path = Path("checkpoints.db")

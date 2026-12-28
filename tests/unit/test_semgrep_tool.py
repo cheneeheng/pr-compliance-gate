@@ -47,13 +47,9 @@ _RESULTS = {
 class _Proc:
     def __init__(self, stdout: bytes, stderr: bytes = b"", returncode: int = 1) -> None:
         self._out, self._err, self.returncode = stdout, stderr, returncode
-        self.killed = False
 
     async def communicate(self) -> tuple[bytes, bytes]:
         return self._out, self._err
-
-    def kill(self) -> None:
-        self.killed = True
 
 
 def _stub(monkeypatch: pytest.MonkeyPatch, proc: Any) -> dict[str, Any]:
@@ -197,7 +193,13 @@ async def test_a_timeout_kills_the_process_and_names_the_budget(
     workspace: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     proc = _Proc(b"")
-    _stub(monkeypatch, proc)
+    captured = _stub(monkeypatch, proc)
+    stopped: list[Any] = []
+
+    async def _stop(process: Any) -> None:
+        stopped.append(process)
+
+    monkeypatch.setattr(semgrep_mod, "stop", _stop)  # which needs a process group of its own
 
     async def _wait_for(awaitable: Any, timeout: float) -> Any:
         awaitable.close()
@@ -207,7 +209,8 @@ async def test_a_timeout_kills_the_process_and_names_the_budget(
 
     findings, reason = await run_semgrep(workspace, workspace, settings)
 
-    assert proc.killed and findings == []
+    assert captured["kwargs"]["start_new_session"]
+    assert stopped == [proc] and findings == []
     assert reason is not None and "timed out after 30s" in reason
 
 

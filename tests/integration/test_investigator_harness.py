@@ -136,6 +136,8 @@ async def test_the_agent_gets_only_the_gates_own_tools_and_none_of_the_operators
     # The CLI replaces `@path` in a prompt with that file's content, tools or no tools, and the
     # prompt carries file names the pull request's author chose.
     assert options.env["CLAUDE_CODE_DISABLE_ATTACHMENTS"] == "1"
+    # Without it the CLI writes a transcript, the prompt included, to the home folder.
+    assert options.env["CLAUDE_CODE_SKIP_PROMPT_HISTORY"] == "1"
 
 
 async def test_text_from_the_pull_request_is_fenced_in_both_investigator_prompts(

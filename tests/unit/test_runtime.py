@@ -7,6 +7,7 @@ fail identically on a ``SelectorEventLoop``: a bare ``NotImplementedError`` with
 from __future__ import annotations
 
 import asyncio
+import sys
 from unittest.mock import Mock
 
 import pytest
@@ -38,3 +39,17 @@ def test_windows_selector_loops_are_treated_as_subprocess_incapable(
 def test_the_named_reason_points_at_the_actual_cause() -> None:
     """`--reload` is the way a developer hits this; the message has to say so."""
     assert "--reload" in runtime.UNSUPPORTED_LOOP_REASON
+
+
+@pytest.mark.parametrize("groups", [True, False], ids=["posix", "windows"])
+async def test_stop_ends_a_running_child_and_ignores_a_finished_one(
+    monkeypatch: pytest.MonkeyPatch, groups: bool
+) -> None:
+    if not groups:
+        monkeypatch.delattr(runtime.os, "killpg", raising=False)
+    child = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import time; time.sleep(60)", start_new_session=True
+    )
+    await runtime.stop(child)
+    assert child.returncode is not None
+    await runtime.stop(child)

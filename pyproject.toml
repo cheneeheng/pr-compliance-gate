@@ -85,6 +85,10 @@ dev = [
     "pre-commit>=4.0",
 ]
 
+[project.scripts]
+# The name of the package, so `uvx` and `uv tool run` find it.
+pr-compliance-gate = "gate.cli:run"
+
 [project.urls]
 Homepage = "https://github.com/cheneeheng/pr-compliance-gate"
 Repository = "https://github.com/cheneeheng/pr-compliance-gate"

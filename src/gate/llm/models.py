@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import re
+from functools import cached_property
 from typing import Any, Literal
 
+import anthropic
 from langchain_anthropic import ChatAnthropic
 from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -51,9 +53,22 @@ def effort_for(model_id: str, effort: ModelEffort) -> ModelEffort | None:
 _MAX_TOKENS = 16_000
 
 
+class _OwnConnections(ChatAnthropic):
+    """``ChatAnthropic`` with an HTTP client of its own.
+
+    The package keeps one client for the whole process. An open connection belongs to the event loop
+    that opened it, so reviews in two threads, or one after the other, would fail on each other's.
+    """
+
+    @cached_property
+    def _async_client(self) -> anthropic.AsyncClient:
+        http_client = anthropic.DefaultAsyncHttpxClient(proxy=self.anthropic_proxy)
+        return anthropic.AsyncClient(**self._client_params, http_client=http_client)
+
+
 def _chat(model_id: str, settings: Settings, *, effort: ModelEffort) -> ChatAnthropic:
     resolved = effort_for(model_id, effort)
-    return ChatAnthropic(
+    return _OwnConnections(
         model=model_id,  # langchain-anthropic aliases model->model_name
         api_key=settings.anthropic_api_key or None,
         # An effort setting turns on adaptive thinking, which the API pairs with its own default

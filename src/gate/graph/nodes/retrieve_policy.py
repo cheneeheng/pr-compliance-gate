@@ -1,5 +1,7 @@
 """retrieve_policy node — thin wrapper over intake.retrieval.
 
+A review that brought its rules with it, as one from ``review_pull_request`` does, keeps those.
+
 Runs first, also for a pull request that failed to load, so that such a review lists its rules too.
 """
 
@@ -14,7 +16,7 @@ log = get_logger(__name__)
 
 
 async def retrieve_policy(state: ReviewState) -> dict[str, object]:
-    chunks = retrieve()
+    chunks = state.policy_context or retrieve()
     log.debug("retrieved_policy", pr_id=state.pr_id, chunks=len(chunks))
     # Every rule starts as `undecided`, so a review that stops here or breaks later shows no pass.
     results = rule_results(state.model_copy(update={"policy_context": chunks}))

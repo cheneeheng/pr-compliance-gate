@@ -38,6 +38,8 @@ _ID_FORM = (
 _HEADING = re.compile(r"^ {0,3}##(?!#)", re.MULTILINE)
 _OTHER_HEADING = re.compile(r"^ {0,3}(?:#|#{3,})(?!#)[ \t]*(.*)$", re.MULTILINE)
 
+_OWN_FOLDER = "the folder with your own rules (--rules or GATE_EXTRA_POLICY_DIR)"
+
 
 class PolicyIndex(BaseModel):
     """Parsed ``index.yaml``. ``extra="forbid"`` so a typo'd top-level key fails loudly."""
@@ -115,9 +117,9 @@ def _extra_chunks(settings: Settings) -> list[PolicyChunk]:
     try:
         files = sorted(p for p in folder.iterdir() if p.suffix.lower() == ".md")
     except OSError as exc:
-        raise PolicyIndexError(f"GATE_EXTRA_POLICY_DIR cannot be read: {exc}") from exc
+        raise PolicyIndexError(f"{_OWN_FOLDER} cannot be read: {exc}") from exc
     if not files:
-        raise PolicyIndexError(f"GATE_EXTRA_POLICY_DIR holds no rule: no *.md file in '{folder}'")
+        raise PolicyIndexError(f"{_OWN_FOLDER} holds no rule: no *.md file in '{folder}'")
     return [chunk for path in files for chunk in _chunks_for(path)]
 
 
@@ -137,12 +139,16 @@ def retrieve(settings: Settings | None = None) -> list[PolicyChunk]:
     return chunks
 
 
-def validate_policy_index(settings: Settings | None = None) -> None:
-    """Fail the process at startup, not a review mid-run, for anything ``retrieve`` refuses."""
+def validate_policy_index(settings: Settings | None = None) -> list[PolicyChunk]:
+    """Fail the process at startup, not a review mid-run, for anything ``retrieve`` refuses.
+
+    Returns the rules, for a caller that starts its one review with them."""
     settings = settings or get_settings()
-    log.info("policies_loaded", ids=[chunk.policy_id for chunk in retrieve(settings)])
+    chunks = retrieve(settings)
+    log.info("policies_loaded", ids=[chunk.policy_id for chunk in chunks])
     # Here and not in `_extra_chunks`, which runs again for every review.
     if settings.gate_extra_policy_dir is not None:
         for path in sorted(settings.gate_extra_policy_dir.iterdir()):
             if path.suffix.lower() != ".md":
                 log.warning("own_rules_not_read", path=str(path), reason="not a *.md file")
+    return chunks

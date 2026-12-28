@@ -16,9 +16,9 @@ from pydantic import BaseModel, ConfigDict
 
 from gate.config import get_settings
 from gate.errors import NoPendingDecisionError, ReviewNotFoundError
-from gate.graph.state import DecisionAction, PRRef, initial_state
+from gate.graph.state import DecisionAction, PRRef
 from gate.intake.loader import list_prs
-from gate.intake.sources import select_source
+from gate.intake.sources import seeded_state, select_source
 from gate.logging import get_logger
 from gate.paths import STATIC_DIR
 from gate.telemetry.tracing import (
@@ -147,14 +147,7 @@ async def start_review(body: StartReview, request: Request) -> dict[str, str]:
 
     async def _invoke(trace_id: str | None) -> Any:
         payload = await source.load(ref_input, ref)
-        state = initial_state(payload.pr_id, thread_id)
-        state.trace_id = trace_id  # seeded before ainvoke, so it is in the first checkpoint
-        state.source = source.source_name
-        state.pr_ref = payload.ref
-        state.workspace_path = payload.workspace_path
-        state.diff = payload.diff
-        state.files_changed = payload.files_changed
-        state.escalation = payload.escalation
+        state = seeded_state(payload, source.source_name, thread_id, trace_id)
         return await graph.ainvoke(state, _config(thread_id))
 
     _spawn(request, _invoke, pr_id=pr_id, thread_id=thread_id, source=source.source_name)
