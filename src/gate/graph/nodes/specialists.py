@@ -13,7 +13,7 @@ import asyncio
 from pydantic import BaseModel, Field
 
 from gate.config import Settings, get_settings
-from gate.graph.state import EscalationRecord, Finding, ReviewState, Specialty
+from gate.graph.state import EscalationRecord, Finding, FindingBatch, ReviewState, Specialty
 from gate.llm.models import specialist_model, structured_call, truncate_diff_by_file
 from gate.llm.prompts import specialist_system
 from gate.logging import get_logger
@@ -83,7 +83,7 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
     # Trust the routing key, not the model: force the specialist field to match this node.
     findings = [f.model_copy(update={"specialist": specialty}) for f in result.findings]
     log.debug("specialist_done", pr_id=state.pr_id, specialist=specialty.value, n=len(findings))
-    return {"specialist_findings": findings}
+    return {"specialist_findings": FindingBatch(specialist=specialty, findings=findings)}
 
 
 async def security_specialist(state: ReviewState) -> dict[str, object]:

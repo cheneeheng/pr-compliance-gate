@@ -29,7 +29,7 @@ from gate.graph.state import (
 _CONFIG: Any = {"configurable": {"thread_id": "t"}}
 
 
-def finding(**kw: Any) -> Finding:
+def _finding(**kw: Any) -> Finding:
     base: dict[str, Any] = {
         "specialist": Specialty.security,
         "severity": Severity.warn,
@@ -53,6 +53,7 @@ class Pipeline:
     )
     prompts: dict[str, list[str]] = field(default_factory=dict)
     rounds: int = 0
+    finding: Callable[..., Finding] = _finding
     graph: Any = field(default_factory=lambda: compile_graph(use_state_allowlist(InMemorySaver())))
 
     async def run(self, **state: Any) -> dict[str, Any]:

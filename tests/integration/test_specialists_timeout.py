@@ -16,6 +16,7 @@ from gate.config import Settings
 from gate.graph.nodes import specialists
 from gate.graph.state import (
     Finding,
+    FindingBatch,
     InvestigationReport,
     PolicyChunk,
     ReviewState,
@@ -79,7 +80,7 @@ async def test_each_specialist_sees_only_its_own_policy_slice(
     assert "SEC-01" not in captured["user"] and "DATA-03" not in captured["user"]
     assert "manifest pins GPL-3.0" in captured["user"]  # investigation feeds the re-run
     # Trust the routing key, not the model: the finding is relabelled to this node's specialty.
-    assert update["specialist_findings"][0].specialist == Specialty.license
+    assert update["specialist_findings"].findings[0].specialist == Specialty.license
 
 
 async def test_static_analysis_hits_reach_the_specialist_as_citable_evidence(
@@ -157,7 +158,8 @@ async def test_the_security_specialist_also_owns_data_handling_policy(
     monkeypatch.setattr(specialists, "structured_call", _capture)
 
     state = ReviewState(pr_id="t", diff="x", policy_context=[_chunk("DATA-03"), _chunk("LIC-02")])
-    assert await specialists.security_specialist(state) == {"specialist_findings": []}
+    update = await specialists.security_specialist(state)
+    assert update["specialist_findings"] == FindingBatch(specialist="security", findings=[])
     assert "DATA-03" in captured["user"] and "LIC-02" not in captured["user"]
 
 

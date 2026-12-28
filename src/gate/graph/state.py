@@ -131,6 +131,14 @@ class Finding(BaseModel):
     needs_more_context: bool = False
 
 
+class FindingBatch(BaseModel):
+    """What one specialist reports in one run. It names the specialist because an empty list
+    cannot, and "nothing found any more" has to clear that specialist's earlier findings."""
+
+    specialist: Specialty
+    findings: list[Finding]
+
+
 class StaticFinding(BaseModel):
     """One semgrep hit, shaped down from the scanner's JSON.
 
@@ -192,20 +200,21 @@ class Verdict(BaseModel):
 # --------------------------------------------------------------------------------------------
 
 
-def merge_findings(existing: list[Finding], new: list[Finding]) -> list[Finding]:
+def merge_findings(existing: list[Finding], new: FindingBatch | list[Finding]) -> list[Finding]:
     """Merge specialist findings across the parallel fan-out *and* investigation loops.
 
     Plain ``operator.add`` would let round-1 findings (e.g. ``needs_more_context=True``)
     accumulate alongside round-2 findings, so reconcile could never observe a question being
     resolved — it would always burn the full loop budget then escalate. Instead we replace all
-    findings from a specialty as soon as that specialty emits a fresh batch. Because the two
+    findings from a specialty as soon as that specialty emits a fresh batch, an empty one
+    included. A plain list is the seed LangGraph writes from the initial state. Because the two
     specialists write disjoint ``specialist`` values in the same superstep, the merge is
     order-independent for parallel writes (satisfying the original clobber concern) while a new
     investigation round cleanly supersedes the prior one.
     """
-    incoming_specialties = {f.specialist for f in new}
-    kept = [f for f in existing if f.specialist not in incoming_specialties]
-    return kept + new
+    if isinstance(new, FindingBatch):
+        return [f for f in existing if f.specialist != new.specialist] + new.findings
+    return existing + new
 
 
 def coalesce_escalation(
@@ -281,6 +290,7 @@ CHECKPOINT_ALLOWLIST: tuple[tuple[str, str], ...] = tuple(
         "Classification",
         "RiskAssessment",
         "Finding",
+        "FindingBatch",
         "StaticFinding",
         "InvestigationReport",
         "EscalationRecord",
