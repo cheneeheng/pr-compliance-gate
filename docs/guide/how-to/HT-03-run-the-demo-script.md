@@ -43,7 +43,7 @@
 | `001_docs_typo` | The risk gate — scores low, no specialist ever runs | `auto_approved` |
 | `002_new_dependency` | A GPL-3.0 dependency trips the license specialist; scripted **Reject** | `rejected` |
 | `003_auth_change` | Autonomous investigation, scripted **Request more info** then **Approve** | `approved` |
-| `live` | Live GitHub intake — URL resolved through the MCP server, repo shallow-cloned at `head_sha`; scripted **Approve** | depends on the pull request |
+| `live` | Live GitHub intake — URL resolved over GitHub's REST interface, repo shallow-cloned at `head_sha`; scripted **Approve** | depends on the pull request |
 
 **If it fails:** an authentication error means `ANTHROPIC_API_KEY` is unset or invalid; a run with
 no policy citations points at the change-type mapping in `data/policies/index.yaml`. Both are

@@ -11,8 +11,8 @@ ruleset) and hard turn/tool/byte budgets. Blocking or contested reviews stop at 
 gate. Every step is checkpointed to SQLite, so a review survives a process restart and resumes
 where it stopped, and every run is traced end-to-end over OTLP.
 
-Pull requests come from **live GitHub** by URL — metadata and the diff through the GitHub MCP
-server, the repo tree through a shallow clone that becomes the investigator's sandbox — or from
+Pull requests come from **live GitHub** by URL — metadata and the diff over GitHub's REST
+interface, the repo tree through a shallow clone that becomes the investigator's sandbox — or from
 local fixtures, which stay the deterministic substrate for the demo and the evals.
 
 **Scope:** a portfolio artifact demonstrating production-grade agent orchestration — cost gating,
@@ -30,7 +30,7 @@ checkout:
 ```bash
 uv sync --extra dev                       # install, including dev tooling
 uv run pre-commit install                 # ruff check + format on commit (once per clone)
-cp .env.example .env                      # then set ANTHROPIC_API_KEY (+ GATE_GITHUB_TOKEN for live PRs)
+cp .env.example .env                      # then set ANTHROPIC_API_KEY (+ GATE_GITHUB_TOKEN for private PRs)
 uv run uvicorn gate.api.app:app           # serve the API + UI on http://127.0.0.1:8000
 ```
 
@@ -51,7 +51,7 @@ rather than failing the review — cloning this repo should not require Docker t
 `uv build` produces a wheel that installs and runs the same way
 (`python -m uvicorn gate.api.app:app`). An installed wheel has no `.env.example` to copy, so set
 the required variables in the environment directly: `ANTHROPIC_API_KEY`, plus `GATE_GITHUB_TOKEN`
-for live PRs. Everything else in the table below has a working default. The packaging is
+for private PRs. Everything else in the table below has a working default. The packaging is
 exercised, just not published.
 
 Either way, `checkpoints.db` and `data/workspaces/` are written into the current working
@@ -76,7 +76,7 @@ runbook for operators.
 
 ```mermaid
 flowchart TD
-    source{"PRSource adapter<br/>fixture ∥ GitHub MCP"} --> intake
+    source{"PRSource adapter<br/>fixture ∥ GitHub REST"} --> intake
     intake(["intake<br/>the PR is already loaded"]) -->|"load failed:<br/>pr_too_large,<br/>source_unavailable"| human
     intake --> classify["classify<br/>Haiku"]
     classify --> retrieve["retrieve_policy<br/>deterministic file lookup"]
@@ -158,7 +158,7 @@ it headless (no UI, scripted human decisions, narrated stage-by-stage) with
    cost estimate, and the loop budget draining.
 
 4. **A live public GitHub PR, by URL.** Paste a pull-request URL into the second input mode: the
-   preflight resolves it through the GitHub MCP server (a bad URL is a `422` before a review row
+   preflight resolves it over GitHub's REST interface (a bad URL is a `422` before a review row
    exists), the background task pages the changed-file list, fetches the diff, and shallow-clones
    the repo at `head_sha` into the investigator's sandbox. Then the same pipeline as beats 1–3.
    Headless equivalent: `uv run python examples/demo.py live --pr-url <URL>`, which needs
@@ -182,8 +182,8 @@ All configuration is env-driven (see `.env.example`). Notable knobs:
 | `GATE_OTEL_ENABLED` | kill switch — `false` installs a no-op tracer so the app runs with no backend |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `_HEADERS` | OTLP target and auth. **Unprefixed on purpose** — these are the OTel SDK's own names |
 | `GATE_LANGFUSE_UI_BASE` | only used to build the UI's "View trace" deep-link |
-| `GATE_GITHUB_TOKEN` | read-only PAT (`contents:read`, `pull_requests:read`). No write scopes, by design |
-| `GATE_GH_MCP_COMMAND` / `GATE_GH_MAX_FILES` | the MCP server to launch, and the file count above which a PR escalates instead of being partly reviewed |
+| `GATE_GITHUB_TOKEN` | read-only PAT (`contents:read`, `pull_requests:read`). No write scopes, by design. Optional for a public PR, where it only raises GitHub's rate limit |
+| `GATE_GH_MAX_FILES` | the file count above which a PR escalates instead of being partly reviewed |
 | `GATE_WORKSPACE_DIR` / `_MAX_GB` | clone cache location and LRU budget |
 | `GATE_SEMGREP_TIMEOUT_S` / `_MAX_RESULTS` / `_MAX_RUNS` / `_RULES_DIR` | static-analysis budgets and ruleset |
 
@@ -196,10 +196,10 @@ Anthropic API before a real run.
 uv run pytest             # tests/unit + tests/integration — no API calls, no network
 uv run pytest --cov       # same, with coverage; the gate is 100% of src/gate
 uv run pytest -m llm      # tests/system: behavioral evals against the real API (needs a key)
-uv run pytest -m network  # live GitHub smoke tests (needs GATE_GITHUB_TOKEN)
+uv run pytest -m "network and not llm"  # live GitHub intake: free, no token needed
 ```
 
-`unit` is pure logic, `integration` wires real components with the LLM/SDK/MCP boundaries stubbed,
+`unit` is pure logic, `integration` wires real components with the LLM/SDK/HTTP boundaries stubbed,
 and `system` holds the paid and live evals — both deliberately excluded from the coverage gate, so
 neither spend nor GitHub's uptime is ever load-bearing for a green suite. GitHub intake is covered
 by hand-captured JSON payloads replayed through the real adapter, and the clone is exercised

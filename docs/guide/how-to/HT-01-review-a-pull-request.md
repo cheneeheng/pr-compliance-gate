@@ -4,8 +4,8 @@
 
 - **When:** you want a policy review of a pull request — either a live one on GitHub, or one of
   the bundled sample PRs.
-- **Prerequisites:** the server is running and reachable at <http://127.0.0.1:8000>. For a live
-  GitHub pull request, your operator must have configured a read-only `GATE_GITHUB_TOKEN`.
+- **Prerequisites:** the server is running and reachable at <http://127.0.0.1:8000>. For a
+  private GitHub pull request, your operator must have configured a read-only `GATE_GITHUB_TOKEN`.
 - **Time:** seconds for a low-risk change; up to a couple of minutes when specialists and an
   investigation run. A live pull request adds time for the first clone of that repository.
 
@@ -117,7 +117,8 @@ Present only when the review was escalated. The reason is one of:
 - `timeout` — a specialist exceeded its time budget.
 - `max_cycles` — questions remained after the investigation budget was spent.
 - `disagreement` — the two specialists rated the same policy differently.
-- `pr_too_large` — the pull request changes more files than `GATE_GH_MAX_FILES`. The gate refuses
+- `pr_too_large` — the pull request changes more files than `GATE_GH_MAX_FILES`, or more than
+  GitHub will serve as one diff. The gate refuses
   rather than reviewing a subset. Split the pull request, or ask your operator to raise the cap.
 - `source_unavailable` — GitHub could not be reached, rate-limited the fetch, or the repository
   could not be cloned. Retry later; if it repeats, it is an operator issue.

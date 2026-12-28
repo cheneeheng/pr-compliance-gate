@@ -14,10 +14,6 @@ polling UI exists to avoid) or every failure into an escalation (a typo'd URL cr
 row). Two implementations satisfy both methods, and everything downstream of ``intake`` stays
 unaware of where the PR came from.
 
-The protocol is also the seam that absorbs the one genuine unknown in this version: the GitHub
-MCP server's exact tool names and response shapes. If they differ from expectation, one class
-changes.
-
 Both methods take the original ``ref_input`` so the adapters stay stateless — no instance has to
 survive the handler-to-background-task hop carrying half-resolved state.
 """

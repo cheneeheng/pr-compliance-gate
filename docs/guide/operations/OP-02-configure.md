@@ -48,9 +48,8 @@ directory.
 
 | Var | Default | Purpose |
 |---|---|---|
-| `GATE_GITHUB_TOKEN` | *(empty)* | Read-only PAT: `contents:read` + `pull_requests:read`. No write scopes — the gate never comments, labels, or merges. Passed explicitly to the MCP subprocess, which inherits nothing from `.env`. |
-| `GATE_GH_MCP_COMMAND` | `npx -y @modelcontextprotocol/server-github` | The GitHub MCP server, launched as a stdio subprocess. |
-| `GATE_GH_MAX_FILES` | `300` | Above this, the review escalates with `pr_too_large` instead of reviewing part of the change. A compliance gate that silently misses files is worse than one that refuses. |
+| `GATE_GITHUB_TOKEN` | *(empty)* | Read-only PAT: `contents:read` + `pull_requests:read`. No write scopes — the gate never comments, labels, or merges. Optional for public pull requests, where it only raises GitHub's rate limit (60 requests an hour without it). Used for the REST requests and the clone; never written to a URL, a command line, `.git/config`, a log, or a trace. |
+| `GATE_GH_MAX_FILES` | `300` | Above this, the review escalates with `pr_too_large` instead of reviewing part of the change. A compliance gate that silently misses files is worse than one that refuses. Raising it past 300 does not help: GitHub serves no diff over 300 files or 20,000 lines, and that escalates with `pr_too_large` too. |
 
 ## Static analysis
 

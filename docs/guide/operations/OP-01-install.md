@@ -24,7 +24,7 @@ One process serves everything:
 - **Anthropic API** — called for classification, risk scoring, the specialists, and the
   investigator sub-agent.
 - **Pull-request sources** — a fixture directory (`data/sample_prs/`) *and* live GitHub, reached
-  by PR URL through the GitHub MCP server. Live PRs are shallow-cloned into a workspace cache
+  by PR URL over GitHub's REST interface. Live PRs are shallow-cloned into a workspace cache
   (`data/workspaces/` by default), which becomes the investigator's sandbox root.
 - **Langfuse** (optional) — a dev-time trace backend started from
   `docker-compose.langfuse.yml`. The app runs normally with it down; set `GATE_OTEL_ENABLED=false`
@@ -39,8 +39,9 @@ One process serves everything:
 - [`uv`](https://docs.astral.sh/uv/) on `PATH` (for the from-source install below).
 - An Anthropic API key with access to the configured models.
 - Outbound HTTPS to the Anthropic API.
-- For live GitHub intake: `git` on `PATH`, a read-only GitHub PAT (`contents:read` +
-  `pull_requests:read`), and whatever runtime `GATE_GH_MCP_COMMAND` needs (Node/`npx` by default).
+- For live GitHub intake: `git` 2.31 or newer on `PATH`, outbound HTTPS to `api.github.com` and
+  `github.com`, and for private repositories a read-only GitHub PAT (`contents:read` +
+  `pull_requests:read`).
 - Disk for the clone cache: budget at least `GATE_WORKSPACE_MAX_GB` (5 GB default).
 - Optional: Docker, to run the Langfuse trace backend.
 
@@ -85,7 +86,8 @@ directory), then follow step 4 with every `uv run` prefix dropped.
    > setting in [`OP-02-configure.md`](OP-02-configure.md) before a real run — in particular, confirm
    > the `GATE_MODEL_*` ids exist on the live API, since they are only defaults.
 
-   For live GitHub intake, also set:
+   For live GitHub intake from private repositories, also set the token below. A public pull
+   request needs none, but GitHub then allows only 60 requests an hour:
 
    ```
    GATE_GITHUB_TOKEN=ghp_...
@@ -178,8 +180,8 @@ working directory.
 
 **If it fails:** see [`OP-05-incident-runbook.md`](OP-05-incident-runbook.md). The most common
 first-run failures are an unset `ANTHROPIC_API_KEY`, a model id that does not exist on the
-account, and — for live intake — a `GATE_GITHUB_TOKEN` that is missing or lacks
-`pull_requests:read`.
+account, and — for live intake — a private repository with a `GATE_GITHUB_TOKEN` that is
+missing or lacks `contents:read` or `pull_requests:read`.
 
 ---
 

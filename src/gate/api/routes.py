@@ -128,8 +128,8 @@ async def get_prs() -> list[dict[str, Any]]:
 async def start_review(body: StartReview, request: Request) -> dict[str, str]:
     """Preflight synchronously, then hand the slow half to the background task.
 
-    The preflight (`resolve`) is bounded — a fixture directory check, or one MCP metadata round
-    trip — and it is what makes a bad URL, a missing repo or a token without scope an HTTP error
+    The preflight (`resolve`) is bounded — a fixture directory check, or one GitHub metadata
+    request — and it is what makes a bad URL, a missing repo or a token without scope an HTTP error
     *before* a thread exists. Everything retryable (pagination, diff fetch, clone, the graph run)
     happens after, where failures are escalations because a thread already exists to carry them.
     """

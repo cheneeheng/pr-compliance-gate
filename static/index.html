@@ -179,7 +179,7 @@
       }
       const body = live ? { pr_url } : { pr_id: document.getElementById("pr-select").value };
       const btn = document.getElementById("start-btn");
-      // A live PR costs one MCP round trip where a fixture was instant; the clone runs after,
+      // A live PR costs one GitHub request where a fixture was instant; the clone runs after,
       // in the background, so the review simply sits in `running` with its source badge.
       btn.disabled = true; btn.textContent = "Starting…";
       try {
