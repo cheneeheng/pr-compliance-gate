@@ -60,6 +60,9 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
   as `rejected`.
 - A specialist that reports nothing in a later pass clears its earlier findings.
 - When both specialists escalate, the escalation text names both causes.
+- A model answer that was cut off, such as at its token limit, stops the review with an error. Before, a
+  cut list of findings could count as complete, and the lost findings did not stop an approval.
+- A specialist that has no rule to check is not asked.
 - The rationale counts the results of the rules, and says when a pull request never loaded.
 - A block-level scan match past `GATE_SEMGREP_MAX_RESULTS` is kept, so many harmless matches cannot hide
   it. A later investigation no longer drops the scan matches or the failure of an earlier one.

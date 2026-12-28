@@ -49,8 +49,6 @@ def _policy_slice(state: ReviewState, specialty: Specialty) -> list[PolicyChunk]
 
 
 def _render(chunks: list[PolicyChunk]) -> str:
-    if not chunks:
-        return "(no policy chunks matched this specialty)"
     return "\n\n".join(f"[{c.policy_id}] ({c.source_file})\n{c.text}" for c in chunks)
 
 
@@ -63,11 +61,13 @@ def _unseen(state: ReviewState, settings: Settings) -> str:
 
 
 async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str, object]:
+    chunks = _policy_slice(state, specialty)
+    if not chunks:
+        return {}  # no rule to check, so nothing to pay for and nothing that can go wrong
     settings: Settings = get_settings()
     # Per-file-aware, so a specialist always sees whole hunks and the trailing marker names the
     # files the budget dropped — it can flag "I could not see X" instead of judging in ignorance.
     diff = truncate_diff_by_file(state.diff, settings.gate_max_diff_chars)
-    chunks = _policy_slice(state, specialty)
     policy_ids = [c.policy_id for c in chunks]
 
     def _check(problem: str) -> dict[str, SpecialistCheck]:

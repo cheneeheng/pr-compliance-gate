@@ -57,7 +57,7 @@ directory.
 | Var | Default | Purpose |
 |---|---|---|
 | `GATE_SEMGREP_TIMEOUT_S` | `60` | Per-scan wall clock. On expiry the tool reports `semgrep unavailable: timed out …`; the investigation continues. |
-| `GATE_SEMGREP_MAX_RESULTS` | `50` | Hits beyond this are dropped with an explicit "N further results omitted" line. |
+| `GATE_SEMGREP_MAX_RESULTS` | `50` | Hits beyond this are dropped with an explicit "N further results omitted" line. A hit at level `block` is kept in the review also past this number. |
 | `GATE_SEMGREP_MAX_RUNS` | `2` | Scans per investigation. Semgrep is deterministic, so re-running an unchanged tree is pure waste. Each run also costs one investigator tool call. |
 | `GATE_SEMGREP_RULES_DIR` | *(unset)* | Overrides the bundled `rules/` directory. `--config auto` is never used: it fetches rules over the network at run time, which breaks the sandbox and makes results non-reproducible. |
 

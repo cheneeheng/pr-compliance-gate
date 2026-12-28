@@ -37,7 +37,8 @@ async def test_specialist_timeout_escalates(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(specialists, "structured_call", _slow)
 
-    update = await specialists.security_specialist(ReviewState(pr_id="t", diff="x"))
+    state = ReviewState(pr_id="t", diff="x", policy_context=[_chunk("SEC-01")])
+    update = await specialists.security_specialist(state)
     assert update["escalation"].reason == "timeout"  # type: ignore[union-attr]
     assert "specialist_findings" not in update
 
@@ -186,17 +187,12 @@ async def test_a_rule_with_any_other_id_goes_to_the_security_specialist_only(
     assert "[LIC-90]" in license_ and f"[{policy_id}]" not in license_
 
 
-async def test_a_specialist_with_no_matching_policy_says_so(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    captured: dict[str, Any] = {}
+async def test_a_specialist_with_no_rule_is_not_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its timeout or its invented finding would stop a review in which every rule passed."""
 
-    async def _capture(_model: object, _schema: object, _system: str, user: str) -> Any:
-        captured["user"] = user
-        return specialists._FindingList()
+    async def _never(*_args: object) -> Any:
+        raise AssertionError("no model call without a rule to check")
 
-    monkeypatch.setattr(specialists, "specialist_model", lambda s=None: object())
-    monkeypatch.setattr(specialists, "structured_call", _capture)
-
-    await specialists.license_specialist(ReviewState(pr_id="t", policy_context=[_chunk("SEC-01")]))
-    assert "(no policy chunks matched this specialty)" in captured["user"]
+    monkeypatch.setattr(specialists, "structured_call", _never)
+    state = ReviewState(pr_id="t", diff="x", policy_context=[_chunk("SEC-01")])
+    assert await specialists.license_specialist(state) == {}

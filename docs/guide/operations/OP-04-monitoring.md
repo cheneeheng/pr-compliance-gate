@@ -66,6 +66,7 @@ One review produces one trace named `gate.review.run`, containing one span per p
 ```
 gate.review.run                       ← the whole review; its duration IS the review duration
   ├─ gate.node.intake
+  ├─ gate.node.retrieve_policy
   ├─ gate.node.classify
   │    └─ gate.llm.Classification     ← one model call, with tokens and cost
   ├─ gate.node.risk_score

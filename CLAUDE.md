@@ -195,6 +195,8 @@ this survives process restarts.
   shape response. Graph runs are spawned as tracked background tasks (`_spawn`).
 - **Model construction** is centralized in `llm/models.py` (`structured_call`, per-tier
   factories, cost estimation) — no node builds raw messages or `ChatAnthropic` itself.
+  `structured_call` raises when the model stopped early: LangChain repairs cut JSON, so a list of
+  findings that lost its end would otherwise read as complete.
 - **Prompts** live in `llm/prompts.py`. Text that a pull request can influence (the diff with its file
   names, the classification, a specialist's question, the investigator's notes and scan hits) enters a prompt only through
   `untrusted()`, which fences it with a random id. That lowers the risk of prompt injection and does
@@ -269,6 +271,6 @@ this survives process restarts.
 mcp-cassette record/replay, prompt benchmarking beyond fixture smoke evals, writing results back to
 GitHub (the token is read-only by design), webhook/GitHub-App triggers, auth/multi-user, hosted
 deployment *of the application* (the Langfuse compose file is a dev-time sidecar), pagination on
-list endpoints, org-wide policy sync, and embedding-based retrieval (revisit only at the threshold
-documented in `ITER_01_v2 §02`). See `.agents_workspace/product/plan/v2`
+list endpoints, org-wide policy sync, and embedding-based retrieval (revisit only when all
+rules together no longer fit alongside the diff). See `.agents_workspace/product/plan/v2`
 (the workspace is a separate, untracked checkout).

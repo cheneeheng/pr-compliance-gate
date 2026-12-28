@@ -135,7 +135,7 @@ These are deliberate: a config error fails the *process*, not a review halfway t
 
 ## A live pull request escalates instead of being reviewed
 
-**Detection:** the review sits at the human gate with every panel empty except **Escalation**.
+**Detection:** the review sits at the human gate with every rule `undecided` and an **Escalation** reason.
 
 **Diagnosis:** read the reason.
 

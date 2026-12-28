@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.outputs import ChatGeneration, LLMResult
 
 from gate.config import Settings
+from gate.errors import IncompleteAnswerError
 from gate.graph.state import Classification
 from gate.llm.models import (
     _FALLBACK_PRICE,
@@ -177,6 +179,32 @@ async def test_an_effort_model_takes_the_structured_output_path_thinking_allows(
     plain = _Model()
     await structured_call(plain, Classification, "SYSTEM", "USER")  # type: ignore[arg-type]
     assert plain.method == "function_calling"
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "complete"),
+    [("end_turn", True), ("tool_use", True), ("max_tokens", False), ("refusal", False)],
+)
+async def test_an_answer_that_was_cut_off_is_an_error_not_a_shorter_answer(
+    monkeypatch: pytest.MonkeyPatch, stop_reason: str, complete: bool
+) -> None:
+    """The parser repairs cut JSON, so a lost finding would look like a rule with no concern."""
+    message = AIMessage(content="", response_metadata={"stop_reason": stop_reason})
+    answer = LLMResult(generations=[[ChatGeneration(message=message)]])
+
+    async def _ainvoke(_messages: object, config: Any) -> Classification:
+        for handler in config["callbacks"]:
+            handler.on_llm_end(answer)
+        return Classification(change_type="docs", summary="s")
+
+    model = _Model()
+    monkeypatch.setattr(model.structured, "ainvoke", _ainvoke)
+    call = structured_call(model, Classification, "S", "U")  # type: ignore[arg-type]
+    if complete:
+        assert (await call).summary == "s"
+    else:
+        with pytest.raises(IncompleteAnswerError, match=f"Classification.*{stop_reason}"):
+            await call
 
 
 def test_estimate_cost_uses_the_price_table_then_the_fallback() -> None:

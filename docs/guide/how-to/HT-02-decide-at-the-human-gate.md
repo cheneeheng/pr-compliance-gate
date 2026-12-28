@@ -9,7 +9,7 @@
 
 ## Why the review stopped
 
-A review reaches you when a rule is `broken` or `undecided`. The **Rules** panel names those rules, and
+A review reaches you when a rule is `broken` or `undecided`, or when you asked for more information. The **Rules** panel names those rules, and
 the other panels tell you more:
 
 | Signal on the page | Why it stopped |

@@ -9,15 +9,17 @@ and no node ever constructs raw messages itself.
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from langchain_anthropic import ChatAnthropic
 from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.outputs import LLMResult
 from opentelemetry.trace import Span
 from pydantic import BaseModel
 
 from gate.config import ModelEffort, Settings, get_settings
+from gate.errors import IncompleteAnswerError
 from gate.telemetry.tracing import tracer
 
 # Static per-model price table, USD per 1M tokens (input, output). An ESTIMATE for the demo's
@@ -88,6 +90,17 @@ def investigator_model(settings: Settings | None = None) -> ChatAnthropic:
     )
 
 
+class _AnswerHandler(UsageMetadataCallbackHandler):
+    """Collects the token usage, and why the model stopped."""
+
+    stop_reason: str | None = None
+
+    def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
+        super().on_llm_end(response, **kwargs)
+        for generation in response.generations[0]:
+            self.stop_reason = generation.message.response_metadata.get("stop_reason")  # type: ignore[union-attr]
+
+
 async def structured_call[T: BaseModel](
     model: ChatAnthropic, schema: type[T], system: str, user: str
 ) -> T:
@@ -99,12 +112,15 @@ async def structured_call[T: BaseModel](
     answer in prose, which surfaces as a validation error on the schema. Claude's dedicated
     structured output carries no such restriction. Tiers without an effort keep
     ``function_calling``, which needs no support beyond tool use.
+
+    Raises ``IncompleteAnswerError`` when the model stopped early, such as at ``max_tokens``. The
+    parser repairs cut JSON, so a list of findings could lose its end and still be valid.
     """
     method: Literal["function_calling", "json_schema"] = (
         "json_schema" if model.reasoning_effort else "function_calling"
     )
     structured = model.with_structured_output(schema, method=method)
-    usage = UsageMetadataCallbackHandler()
+    usage = _AnswerHandler()
     with tracer().start_as_current_span(
         f"gate.llm.{schema.__name__}",
         attributes={
@@ -127,6 +143,11 @@ async def structured_call[T: BaseModel](
         )
         _record_usage(span, model.model, usage)
         span.set_attribute("output.value", str(result))
+        if usage.stop_reason not in (None, "end_turn", "tool_use", "stop_sequence"):
+            raise IncompleteAnswerError(
+                f"the answer of {model.model} for {schema.__name__} is incomplete: it stopped with "
+                f"{usage.stop_reason}"
+            )
     return result  # type: ignore[return-value]  # with_structured_output returns schema instance
 
 
