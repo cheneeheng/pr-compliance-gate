@@ -39,7 +39,7 @@ from gate.agents.tools.semgrep import run_semgrep
 from gate.config import Settings
 from gate.graph.state import DecisionAction, InvestigationReport, ReviewState, StaticFinding
 from gate.llm.models import effort_for, estimate_cost, investigator_model, structured_call
-from gate.llm.prompts import investigator_system
+from gate.llm.prompts import investigator_system, untrusted
 from gate.logging import get_logger
 from gate.paths import repo_snapshot_dir
 from gate.runtime import UNSUPPORTED_LOOP_REASON, loop_supports_subprocess
@@ -273,7 +273,11 @@ def _system_prompt(settings: Settings) -> str:
 
 def _open_questions(state: ReviewState) -> list[str]:
     questions = [
-        f.description for f in state.specialist_findings if f.needs_more_context and f.description
+        # Written by a model that read the diff. The person's note below is not fenced: it is the
+        # one question that comes from the gate's own side.
+        untrusted(f.description)
+        for f in state.specialist_findings
+        if f.needs_more_context and f.description
     ]
     # A human 'request_info' note is a first-class investigation lead (ITER_04 §06).
     decision = state.human_decision
@@ -288,7 +292,7 @@ def _build_prompt(state: ReviewState, questions: list[str]) -> str:
     return (
         "Open questions to settle:\n"
         f"{q_block}\n\n"
-        f"Files changed in this PR (starting leads): {leads}\n\n"
+        f"Files changed in this PR (starting leads):\n{untrusted(leads)}\n\n"
         "Investigate using the sandboxed tools, then give your final report."
     )
 
@@ -338,8 +342,8 @@ async def _summarize(
     q_block = "\n".join(f"- {q}" for q in questions) or "- (no explicit questions)"
     user = (
         f"Open questions:\n{q_block}\n\n"
-        f"Files you examined: {', '.join(files) or '(none)'}\n\n"
-        f"Your investigation notes:\n{transcript or '(no notes produced)'}\n\n"
+        f"Files you examined:\n{untrusted(', '.join(files) or '(none)')}\n\n"
+        f"Your investigation notes:\n{untrusted(transcript or '(no notes produced)')}\n\n"
         "Produce your final report: a concise summary answering the questions, and the concrete "
         "findings that settle them (one string each)."
     )

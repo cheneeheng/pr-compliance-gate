@@ -189,7 +189,7 @@ this survives process restarts.
 - **Model construction** is centralized in `llm/models.py` (`structured_call`, per-tier
   factories, cost estimation) — no node builds raw messages or `ChatAnthropic` itself.
 - **Prompts** live in `llm/prompts.py`. Text that a pull request can influence (the diff with its file
-  names, the classification, the investigator's notes and scan hits) enters a prompt only through
+  names, the classification, a specialist's question, the investigator's notes and scan hits) enters a prompt only through
   `untrusted()`, which fences it with a random id. That lowers the risk of prompt injection and does
   not remove it.
 - **Errors**: domain exceptions subclass `GateError` (`errors.py`); a single handler in

@@ -37,8 +37,6 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - A rule whose id did not start with `SEC`, `DATA` or `LIC` was given to no specialist.
 - A rule with no text below its heading was dropped in silence.
 - An investigation that used its whole tool-call budget counts as failed and goes to a person.
-- Text from the pull request is fenced as untrusted data in the classify, risk and specialist prompts.
-  This lowers the risk of prompt injection and does not remove it.
 - A review could end on a false result. These now go to a person, with a reason that names the cause:
   a diff that was cut for size (`diff_truncated`, also below the risk threshold), a finding on a rule
   the specialist was not given (`unknown_policy`), a failed investigation (`investigation_failed`),
@@ -61,6 +59,8 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Security
 
+- Text from the pull request is fenced as untrusted data in every prompt. This lowers the risk of
+  prompt injection and does not remove it.
 - git-lfs no longer runs on a pull request's tree, where a committed `.lfsconfig` could make the
   gate's machine send requests to a host of the author's choice.
 - The GitHub token is no longer handed to an unpinned npm package.
