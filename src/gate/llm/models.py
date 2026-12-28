@@ -288,13 +288,15 @@ def cut_files(diff: str, files_changed: list[str], max_chars: int) -> list[str]:
     return cut + [f for f in files_changed if f not in names]
 
 
-# What git writes in place of a file's content. Lines of a real hunk start with ' ', '+' or '-', so a
-# file cannot fake these.
+# What stands in a diff in place of a file's content. Lines of a real hunk start with ' ', '+' or
+# '-', so a file can fake only the last of these, and that sends the review to a person.
 _NOT_SHOWN = re.compile(
     # A binary file. One line in .gitattributes makes git take any file for one.
     r"^(?:Binary files |GIT binary patch"
     # A submodule: only the id of a commit in another repository.
-    r"|(?:index|new file mode|deleted file mode) (?:\S+ )?160000$)",
+    r"|(?:index|new file mode|deleted file mode) (?:\S+ )?160000$"
+    # A Git LFS pointer. The id changes with the content, whatever else is in the pointer.
+    r"|[+-]oid sha256:)",
     re.MULTILINE,
 )
 

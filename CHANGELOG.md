@@ -62,8 +62,8 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - After **Request more info** the review always returns to that person. A clean second pass used to end
   as `rejected`.
 - A specialist that reports nothing in a later pass clears its earlier findings.
-- A changed file whose content the diff does not show, such as an image, a submodule or a file that
-  `.gitattributes` marks `-diff`, no longer counts as seen. Every rule without a `block` finding is `undecided`, and the
+- A changed file whose content the diff does not show, such as an image, a submodule, a Git LFS file or a
+  file that `.gitattributes` marks `-diff`, no longer counts as seen. Every rule without a `block` finding is `undecided`, and the
   pull request goes to a person with the names of the files (`diff_truncated`).
 - A changed file that GitHub lists and the diff does not hold is always noticed. Before, it was noticed
   only when the diff had fewer files than the list.
