@@ -8,6 +8,7 @@ and no node ever constructs raw messages itself.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any, Literal
 
@@ -44,8 +45,8 @@ def effort_for(model_id: str, effort: ModelEffort) -> ModelEffort | None:
 
 
 # Thinking counts against this limit, so it is far above what an answer needs. Only what a model
-# writes is paid for. At the client's estimate of 128,000 tokens an hour it takes 450 s, which must
-# stay under GATE_SPECIALIST_TIMEOUT_S and under the 600 s the client allows without streaming.
+# writes is paid for. At the Anthropic SDK's estimate of 128,000 tokens an hour it takes 450 s.
+# That must fit in GATE_SPECIALIST_TIMEOUT_S, the limit `structured_call` sets on every call.
 _MAX_TOKENS = 16_000
 
 
@@ -59,6 +60,7 @@ def _chat(model_id: str, settings: Settings, *, effort: ModelEffort) -> ChatAnth
         temperature=None if resolved else 0.0,
         max_tokens=_MAX_TOKENS,
         reasoning_effort=resolved,
+        # The client's own limit starts again with each retry. `structured_call` has one for all.
         timeout=None,
         stop=None,
     )
@@ -116,7 +118,10 @@ async def structured_call[T: BaseModel](
 
     Raises ``IncompleteAnswerError`` when the model stopped early, such as at ``max_tokens``. The
     parser repairs cut JSON, so a list of findings could lose its end and still be valid.
+
+    Raises ``TimeoutError`` after ``GATE_SPECIALIST_TIMEOUT_S``, the client's retries included.
     """
+    limit_s = get_settings().gate_specialist_timeout_s
     method: Literal["function_calling", "json_schema"] = (
         "json_schema" if model.reasoning_effort else "function_calling"
     )
@@ -139,10 +144,16 @@ async def structured_call[T: BaseModel](
         },
     ) as span:
         try:
-            result = await structured.ainvoke(
-                [SystemMessage(content=system), HumanMessage(content=user)],
-                config={"callbacks": [usage]},
-            )
+            async with asyncio.timeout(limit_s):
+                result = await structured.ainvoke(
+                    [SystemMessage(content=system), HumanMessage(content=user)],
+                    config={"callbacks": [usage]},
+                )
+        except TimeoutError as exc:
+            raise TimeoutError(
+                f"{model.model} gave no {schema.__name__.strip('_')} answer within {limit_s:.0f}s "
+                "(GATE_SPECIALIST_TIMEOUT_S)"
+            ) from exc
         finally:
             # Also when the parser failed: a cut answer is its usual cause, and the one to report.
             _record_usage(span, model.model, usage)

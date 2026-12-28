@@ -185,7 +185,7 @@ All configuration is env-driven (see `.env.example`). Notable knobs:
 |---|---|
 | `GATE_RISK_THRESHOLD` / high bound (75) | the low/medium/high split of the risk score, a label that decides nothing |
 | `GATE_MAX_CYCLES` | total investigations per review (machine + human `request_info` share it) |
-| `GATE_SPECIALIST_TIMEOUT_S` | per-specialist timeout; on timeout the review escalates, never hangs |
+| `GATE_SPECIALIST_TIMEOUT_S` | time limit of each model call the gate makes itself, retries included; a specialist that reaches it escalates the review |
 | `GATE_INVESTIGATOR_MAX_TURNS` / `_MAX_TOOL_CALLS` / `_MAX_FILE_CHARS` | investigator hard budgets |
 | `GATE_MODEL_*` | model per tier (Haiku for classification and risk, Sonnet for specialists/investigator) |
 | `GATE_MODEL_*_EFFORT` | reasoning effort (`low`…`max`) for that tier's model; never sent to Haiku |

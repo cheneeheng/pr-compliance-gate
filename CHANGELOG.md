@@ -67,6 +67,9 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
   pull request goes to a person with the names of the files (`diff_truncated`).
 - A changed file that GitHub lists and the diff does not hold is always noticed. Before, it was noticed
   only when the diff had fewer files than the list.
+- A stalled model call no longer leaves a review running until the server stops. `GATE_SPECIALIST_TIMEOUT_S`
+  now also limits the calls for classification, risk score and the investigator's closing answer, retries
+  included.
 - When both specialists escalate, the escalation text names both causes.
 - A model answer that was cut off at its output limit, or refused, no longer counts as complete. Before,
   a cut list of findings could lose its end without stopping an approval. The rules of that specialist

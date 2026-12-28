@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
-from anthropic import AsyncAnthropic
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 
@@ -218,12 +218,10 @@ def test_every_tier_leaves_room_for_thinking_beside_its_answer(factory: Any) -> 
     assert model.max_tokens == 16_000
 
 
-def test_the_output_limit_fits_the_client_and_the_specialist_timeout() -> None:
-    """The client refuses a call it expects to run over 10 minutes. The same estimate must fit the
-    specialist's own timeout, or a long answer is always thrown away."""
-    limit = specialist_model(_SETTINGS).max_tokens
-    AsyncAnthropic(api_key="k")._calculate_nonstreaming_timeout(limit, None)  # raises if too long
-    expected_s = 3600 * limit / 128_000  # the client's own formula
+def test_the_time_limit_leaves_room_for_the_longest_answer() -> None:
+    """Or a long answer is always thrown away. 128,000 tokens an hour is the Anthropic SDK's
+    estimate."""
+    expected_s = 3600 * specialist_model(_SETTINGS).max_tokens / 128_000
     assert expected_s <= Settings().gate_specialist_timeout_s
 
 
@@ -314,6 +312,21 @@ async def test_an_answer_that_was_cut_off_is_an_error_not_a_shorter_answer(
             await call
     else:
         assert (await call).summary == "s"
+
+
+async def test_a_stalled_call_ends_with_a_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The reason is what a failed review shows, and a bare TimeoutError has none."""
+
+    async def _stall(_messages: object, config: Any) -> None:
+        await asyncio.sleep(60)
+
+    settings = Settings(gate_specialist_timeout_s=0.01)
+    monkeypatch.setattr("gate.llm.models.get_settings", lambda: settings)
+    model = _Model()
+    monkeypatch.setattr(model.structured, "ainvoke", _stall)
+    call = structured_call(model, Classification, "S", "U")  # type: ignore[arg-type]
+    with pytest.raises(TimeoutError, match="claude-haiku-4-5 gave no Classification answer"):
+        await asyncio.wait_for(call, 5)
 
 
 def test_estimate_cost_uses_the_price_table_then_the_fallback() -> None:
