@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from gate.agents.investigator import _InvestigationAnswer, run_investigation
-from gate.config import get_settings
+from gate.config import Settings, get_settings
 from gate.graph.state import Finding, ReviewState, Severity, Specialty
 from gate.llm.models import effort_for
 
@@ -88,6 +88,27 @@ async def test_harness_owns_the_metrics_and_the_model_owns_the_prose(
     assert options.effort == effort_for(
         get_settings().gate_model_investigator, get_settings().gate_model_investigator_effort
     )
+
+
+@pytest.mark.parametrize(("spent", "failed"), [(14, False), (15, True)])
+async def test_an_investigation_that_used_its_whole_tool_budget_is_a_failed_one(
+    monkeypatch: pytest.MonkeyPatch, spent: int, failed: bool
+) -> None:
+    """The harness cut it short, so a confident answer may rest on half of the evidence."""
+
+    def _spend(_root: Any, tracker: Any, _settings: Any) -> dict[str, Any]:
+        tracker.tool_calls = spent
+        return {}
+
+    monkeypatch.setattr("gate.agents.investigator._make_server", _spend)
+    monkeypatch.setattr("gate.agents.investigator.query", _fake_query(ResultMessage(0.1)))
+    monkeypatch.setattr("gate.agents.investigator.structured_call", _answer)
+
+    report = await run_investigation(_state(), Settings(gate_investigator_max_tool_calls=15))
+
+    assert report.failed is failed
+    assert ("all 15 tool calls were used" in report.summary) is failed
+    assert "signature check intact" in report.summary  # the partial answer stays readable
 
 
 async def test_an_sdk_failure_comes_back_as_an_inconclusive_report(

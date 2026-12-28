@@ -442,9 +442,14 @@ async def _run_investigation(
             semgrep_runs=tracker.semgrep_runs,
         )
 
+    summary = answer.summary or "investigation inconclusive: no answer produced"
+    out_of_budget = tracker.budget_exhausted()
+    if out_of_budget:
+        spent = f"all {tracker.max_tool_calls} tool calls were used"
+        summary = f"investigation inconclusive: {spent}. {summary}"
     return InvestigationReport(
-        failed=not answer.summary,
-        summary=answer.summary or "investigation inconclusive: no answer produced",
+        failed=out_of_budget or not answer.summary,
+        summary=summary,
         findings=answer.findings,
         files_examined=tracker.files_examined,
         tool_calls_count=tracker.tool_calls,
