@@ -42,6 +42,7 @@ _ID_FORM = (
 # less-code: a `##` line inside a code block also counts as a heading. It then fails the start for
 # having no id, so nothing is lost in silence. Parse the Markdown if rules need such examples.
 _HEADING = re.compile(r"^ {0,3}##(?!#)", re.MULTILINE)
+_OTHER_HEADING = re.compile(r"^ {0,3}(?:#|#{3,})(?!#)[ \t]*(.*)$", re.MULTILINE)
 
 # Whole-token, case-folded matching for keyword overrides. `touched_areas` entries are short noun
 # phrases, so `auth` must match "auth module" but not "author metadata"; substring matching would
@@ -90,11 +91,13 @@ def _chunks_for(path: Path) -> list[PolicyChunk]:
     except (OSError, UnicodeError) as exc:
         raise PolicyIndexError(f"policy file '{path}' is missing or unreadable: {exc}") from exc
     chunks: list[PolicyChunk] = []
-    preamble, *sections = _HEADING.split(text)
-    for line in preamble.splitlines():
-        if line.startswith("#") and _POLICY_ID.match(line.lstrip("# ")):
-            raise PolicyIndexError(f"{line!r} in {path} is not read as a rule. Start it with '## '")
-    for section in sections:
+    # At another level the rule would vanish into the text of the rule above it.
+    for title in _OTHER_HEADING.findall(text):
+        if _POLICY_ID.match(title):
+            raise PolicyIndexError(
+                f"heading {title!r} in {path} is not read as a rule. Start it with '## '"
+            )
+    for section in _HEADING.split(text)[1:]:
         heading, _, body = section.strip().partition("\n")
         match = _POLICY_ID.match(heading)
         if match is None:

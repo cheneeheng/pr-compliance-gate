@@ -273,6 +273,8 @@ def test_own_rules_follow_the_predefined_ones_whatever_the_change(corpus: Path) 
         ({"a": "## PRIV-01 — A\n", "b": "Notes.\n"}, "b.md holds no rule"),
         ({"a": "## No tracking\n"}, "'No tracking' in .*a.md has no policy id"),
         ({"a": "# PRIV-01 — A\n\n## PRIV-02 — B\n"}, "PRIV-01 — A' in .*a.md is not read"),
+        ({"a": "## PRIV-01 — A\n\n# PRIV-02 — B\n"}, "PRIV-02 — B' in .*a.md is not read"),
+        ({"a": "## PRIV-01 — A\n\nText.\n\n### PRIV-03 — C\n"}, "PRIV-03 — C' in .* is not read"),
         ({"a": "## PRIV-01 — A\n## PRIV-01 — A\n"}, "PRIV-01 is used twice, in a.md and in a.md"),
         ({"a": "## PRIV-01 — A\n", "b": "## PRIV-01 — B\n"}, "used twice, in a.md and in b.md"),
         ({"a": "## SEC-01 — A\n"}, "SEC-01 is used twice, in security.md and in a.md"),
@@ -283,6 +285,13 @@ def test_broken_own_rules_stop_the_start_with_the_cause(
 ) -> None:
     with pytest.raises(PolicyIndexError, match=cause):
         validate_policy_index(_own(corpus, **files))
+
+
+def test_a_sub_heading_without_an_id_stays_part_of_its_rule(corpus: Path) -> None:
+    settings = _own(corpus, a="## PRIV-01 — A\n\n### Examples\n\n# Notes\n\nText.\n")
+    validate_policy_index(settings)
+    (rule,) = retrieve(_classification("docs"), settings)
+    assert "### Examples" in rule.text and "# Notes" in rule.text
 
 
 def test_an_own_folder_that_cannot_be_read_stops_the_start(corpus: Path) -> None:
