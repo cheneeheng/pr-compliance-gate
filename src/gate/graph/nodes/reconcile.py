@@ -82,7 +82,11 @@ async def reconcile(state: ReviewState) -> dict[str, object]:
         return _route(
             state,
             ROUTE_HUMAN_GATE,
-            EscalationRecord(reason="investigation_failed", detail=state.investigation.summary),
+            EscalationRecord(
+                reason="investigation_failed",
+                # The summary can be the whole transcript, and the panel beside it shows it in full.
+                detail=f"the investigation failed: {state.investigation.summary[:300]}",
+            ),
         )
 
     needs_context = any(f.needs_more_context for f in findings)

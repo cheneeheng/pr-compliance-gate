@@ -41,7 +41,7 @@ def test_derive_level_splits_on_the_configured_bounds() -> None:
 
 
 async def test_verdict_auto_approves_when_no_human_was_involved() -> None:
-    update = await verdict(ReviewState(pr_id="t"))
+    update = await verdict(ReviewState(pr_id="t", route="verdict"))
     assert update["verdict"].outcome == Outcome.auto_approved
     assert "no specialist findings" in update["verdict"].rationale
 
@@ -49,6 +49,7 @@ async def test_verdict_auto_approves_when_no_human_was_involved() -> None:
 async def test_verdict_maps_the_human_action_and_quotes_the_note() -> None:
     state = ReviewState(
         pr_id="t",
+        route="human_gate",
         specialist_findings=[_finding(Severity.block, "LIC-02"), _finding(Severity.block)],
         human_decision=HumanDecision(action=DecisionAction.reject, note="copyleft"),
     )
@@ -62,6 +63,7 @@ async def test_verdict_maps_the_human_action_and_quotes_the_note() -> None:
 async def test_verdict_approves_and_counts_non_blocking_findings() -> None:
     state = ReviewState(
         pr_id="t",
+        route="human_gate",
         specialist_findings=[_finding(Severity.info), _finding(Severity.warn)],
         human_decision=HumanDecision(action=DecisionAction.approve),
     )

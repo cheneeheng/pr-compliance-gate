@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from gate.graph.state import (
+    EscalationRecord,
     Finding,
     InvestigationReport,
     Outcome,
@@ -124,3 +125,58 @@ async def test_a_block_level_scan_hit_goes_to_a_person(
     if waits:
         assert values["escalation"].reason == "static_block"
         assert "r.sec-02 at a.py:7" in values["escalation"].detail
+
+
+# ---- the rationale tells the path the review took ---------------------------------------------
+
+
+async def test_the_low_risk_exit_says_that_no_rule_was_checked(pipeline: Any) -> None:
+    pipeline.score = 12
+    verdict = (await pipeline.run())["verdict"]
+    assert verdict.outcome == Outcome.auto_approved
+    assert "no rule was checked" in verdict.rationale
+    assert "risk score 12, limit 40" in verdict.rationale
+
+
+async def test_an_approval_after_the_specialists_says_that_the_rules_were_checked(
+    pipeline: Any,
+) -> None:
+    pipeline.findings = lambda specialty, _round: (
+        [pipeline.finding()] if specialty == "security" else []
+    )
+    verdict = (await pipeline.run())["verdict"]
+    assert verdict.outcome == Outcome.auto_approved
+    assert verdict.rationale == (
+        "Auto-approved: the rules were checked (risk score 80, limit 40); "
+        "1 non-blocking finding(s)."
+    )
+
+
+async def test_an_approval_says_when_no_rule_applies(pipeline: Any) -> None:
+    pipeline.change_type = "docs"
+    verdict = (await pipeline.run())["verdict"]
+    assert "no rule applies to this kind of change" in verdict.rationale
+
+
+async def test_a_person_s_approval_names_what_stopped_the_review(pipeline: Any) -> None:
+    pipeline.report = InvestigationReport(summary="it broke", failed=True)
+    pipeline.findings = lambda specialty, _round: (
+        [pipeline.finding(needs_more_context=True)] if specialty == "security" else []
+    )
+    await pipeline.run()
+    verdict = (await pipeline.decide("approve", "fine"))["verdict"]
+    assert "the rules were checked" not in verdict.rationale
+    assert "sent to a person because the investigation failed: it broke" in verdict.rationale
+    assert "Reviewer note: fine" in verdict.rationale
+
+
+async def test_approving_a_pull_request_that_never_loaded_says_so(pipeline: Any) -> None:
+    await pipeline.run(
+        diff="", escalation=EscalationRecord(reason="source_unavailable", detail="clone failed")
+    )
+    verdict = (await pipeline.decide("approve"))["verdict"]
+    assert verdict.outcome == Outcome.approved
+    assert "the pull request never loaded, so no rule was checked (clone failed)" in (
+        verdict.rationale
+    )
+    assert pipeline.prompts == {}
