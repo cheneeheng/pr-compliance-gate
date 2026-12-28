@@ -52,6 +52,12 @@ class EscalationReason(StrEnum):
     # short-circuit rather than by reconcile (which only runs after the specialists).
     pr_too_large = "pr_too_large"
     source_unavailable = "source_unavailable"
+    # Raised by risk_score, so that it also stops the low-risk exit.
+    diff_truncated = "diff_truncated"
+    # A specialist cited a rule it was not given, so its judgement rests on nothing.
+    unknown_policy = "unknown_policy"
+    investigation_failed = "investigation_failed"
+    static_block = "static_block"
 
 
 class DecisionAction(StrEnum):
@@ -131,6 +137,14 @@ class Finding(BaseModel):
     needs_more_context: bool = False
 
 
+class FindingBatch(BaseModel):
+    """What one specialist reports in one run. It names the specialist because an empty list
+    cannot, and "nothing found any more" has to clear that specialist's earlier findings."""
+
+    specialist: Specialty
+    findings: list[Finding]
+
+
 class StaticFinding(BaseModel):
     """One semgrep hit, shaped down from the scanner's JSON.
 
@@ -165,6 +179,8 @@ class InvestigationReport(BaseModel):
     # Distinguishes "ran and found nothing" from "never ran" — `static_analysis` defaulting to
     # `[]` cannot, and that distinction is exactly what a reviewer needs.
     semgrep_runs: int = 0
+    # The investigation broke off or gave no answer, so its open questions are still open.
+    failed: bool = False
 
 
 class EscalationRecord(BaseModel):
@@ -192,30 +208,36 @@ class Verdict(BaseModel):
 # --------------------------------------------------------------------------------------------
 
 
-def merge_findings(existing: list[Finding], new: list[Finding]) -> list[Finding]:
+def merge_findings(existing: list[Finding], new: FindingBatch | list[Finding]) -> list[Finding]:
     """Merge specialist findings across the parallel fan-out *and* investigation loops.
 
     Plain ``operator.add`` would let round-1 findings (e.g. ``needs_more_context=True``)
     accumulate alongside round-2 findings, so reconcile could never observe a question being
     resolved — it would always burn the full loop budget then escalate. Instead we replace all
-    findings from a specialty as soon as that specialty emits a fresh batch. Because the two
+    findings from a specialty as soon as that specialty emits a fresh batch, an empty one
+    included. A plain list is the seed LangGraph writes from the initial state. Because the two
     specialists write disjoint ``specialist`` values in the same superstep, the merge is
     order-independent for parallel writes (satisfying the original clobber concern) while a new
     investigation round cleanly supersedes the prior one.
     """
-    incoming_specialties = {f.specialist for f in new}
-    kept = [f for f in existing if f.specialist not in incoming_specialties]
-    return kept + new
+    if isinstance(new, FindingBatch):
+        return [f for f in existing if f.specialist != new.specialist] + new.findings
+    return existing + new
 
 
 def coalesce_escalation(
     existing: EscalationRecord | None, new: EscalationRecord | None
 ) -> EscalationRecord | None:
-    """Keep the first escalation. Needed as a reducer because both specialists run in the same
-    superstep — if both time out they both write this channel, and a reducer-less concurrent
-    write would raise ``InvalidUpdateError``. Reconcile only writes escalation when none exists
-    yet, so first-wins is the correct semantics everywhere."""
-    return existing or new
+    """Keep the first reason and add each new detail, so the person sees every cause.
+
+    Needed as a reducer because both specialists run in the same superstep — if both time out they
+    both write this channel, and a reducer-less concurrent write would raise
+    ``InvalidUpdateError``."""
+    if existing is None or new is None:
+        return existing or new
+    if new.detail in existing.detail:  # the same cause again, in a later round
+        return existing
+    return existing.model_copy(update={"detail": f"{existing.detail}; {new.detail}"})
 
 
 class ReviewState(BaseModel):
@@ -281,6 +303,7 @@ CHECKPOINT_ALLOWLIST: tuple[tuple[str, str], ...] = tuple(
         "Classification",
         "RiskAssessment",
         "Finding",
+        "FindingBatch",
         "StaticFinding",
         "InvestigationReport",
         "EscalationRecord",

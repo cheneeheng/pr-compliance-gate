@@ -10,6 +10,7 @@ from gate.graph import state
 from gate.graph.state import (
     EscalationRecord,
     Finding,
+    FindingBatch,
     Severity,
     Specialty,
     coalesce_escalation,
@@ -30,7 +31,10 @@ def _finding(specialist: Specialty, policy_id: str) -> Finding:
 
 def test_merge_findings_keeps_the_other_specialty_in_a_parallel_write() -> None:
     existing = [_finding(Specialty.security, "SEC-01")]
-    merged = merge_findings(existing, [_finding(Specialty.license, "LIC-01")])
+    batch = FindingBatch(
+        specialist=Specialty.license, findings=[_finding(Specialty.license, "LIC-01")]
+    )
+    merged = merge_findings(existing, batch)
     assert [f.policy_id for f in merged] == ["SEC-01", "LIC-01"]
 
 
@@ -38,17 +42,22 @@ def test_merge_findings_supersedes_a_specialty_on_a_fresh_batch() -> None:
     """A second investigation round must replace round one, not stack on top of it — otherwise
     a resolved ``needs_more_context`` finding would linger and burn the whole loop budget."""
     existing = [_finding(Specialty.security, "SEC-01"), _finding(Specialty.license, "LIC-01")]
-    merged = merge_findings(existing, [_finding(Specialty.security, "SEC-99")])
+    batch = FindingBatch(
+        specialist=Specialty.security, findings=[_finding(Specialty.security, "SEC-99")]
+    )
+    merged = merge_findings(existing, batch)
     assert [(f.specialist, f.policy_id) for f in merged] == [
         (Specialty.license, "LIC-01"),
         (Specialty.security, "SEC-99"),
     ]
 
 
-def test_coalesce_escalation_is_first_write_wins() -> None:
+def test_coalesce_escalation_keeps_the_first_reason_and_every_detail() -> None:
     first = EscalationRecord(reason="timeout", detail="first")
     second = EscalationRecord(reason="max_cycles", detail="second")
-    assert coalesce_escalation(first, second) is first
+    merged = coalesce_escalation(first, second)
+    assert merged == EscalationRecord(reason="timeout", detail="first; second")
+    assert coalesce_escalation(merged, second) is merged  # a repeat in a later round adds nothing
     assert coalesce_escalation(None, second) is second
     assert coalesce_escalation(None, None) is None
 

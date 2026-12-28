@@ -9,6 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import structlog
+from structlog.testing import capture_logs
 
 from gate.config import Settings
 from gate.errors import PolicyIndexError
@@ -136,6 +138,37 @@ def test_retrieval_returns_chunks_in_file_then_document_order(corpus: Path) -> N
     assert "Preamble" not in "".join(c.text for c in chunks)
 
 
+@pytest.mark.parametrize(
+    "policy_id", ["SOC2-01", "ISO27001-01", "GDPR-ART-05", "SEC-4", "SEC-01", "DATA-100"]
+)
+def test_common_rule_ids_are_accepted(corpus: Path, policy_id: str) -> None:
+    (corpus / "data-handling.md").write_text(f"## {policy_id} — A rule\n\nText.\n", "utf-8")
+    chunks = retrieve(_classification("docs", "logging"), _settings(corpus))
+    assert [c.policy_id for c in chunks] == [policy_id]
+
+
+@pytest.mark.parametrize(
+    "heading", ["Appendix", "sec-01 — x", "SEC — x", "SEC01 — x", "SEC-01.2 — x", "SEC-01-A — x"]
+)
+def test_a_bad_id_is_refused_and_the_error_shows_the_allowed_form(
+    corpus: Path, heading: str
+) -> None:
+    (corpus / "licensing.md").write_text(f"## {heading}\n\nText.\n", encoding="utf-8")
+    with pytest.raises(PolicyIndexError) as caught:
+        validate_policy_index(_settings(corpus))
+    message = str(caught.value)
+    assert repr(heading) in message and "licensing.md" in message
+    assert "for example SEC-4, SOC2-01 or GDPR-ART-05" in message
+
+
+def test_a_rule_that_is_only_a_heading_is_kept(corpus: Path) -> None:
+    (corpus / "data-handling.md").write_text(
+        "## DATA-01 — No PII in logs\n## DATA-02 — No PII in URLs\n", encoding="utf-8"
+    )
+    chunks = retrieve(_classification("docs", "logging"), _settings(corpus))
+    assert [c.text for c in chunks] == ["DATA-01 — No PII in logs", "DATA-02 — No PII in URLs"]
+
+
 def test_retrieval_resolves_settings_itself_when_not_given_any() -> None:
     assert retrieve(_classification("code"))  # real corpus via get_settings()
 
@@ -211,3 +244,81 @@ def test_the_index_model_covers_every_change_type_member() -> None:
     """Guards the parametrized table above from drifting as the enum grows."""
     index = PolicyIndex(by_change_type=dict.fromkeys(ChangeType, []))
     assert set(index.by_change_type) == set(ChangeType)
+
+
+# ---- the user's own rules -------------------------------------------------------------------
+
+
+def _own(corpus: Path, **files: str) -> Settings:
+    folder = corpus / "own"
+    folder.mkdir()
+    for name, text in files.items():
+        (folder / f"{name}.md").write_text(text, encoding="utf-8")
+    return Settings(gate_policy_index=corpus / "index.yaml", gate_extra_policy_dir=folder)
+
+
+def test_own_rules_follow_the_predefined_ones_whatever_the_change(corpus: Path) -> None:
+    # A byte-order mark, as Windows editors write it, must not hide the first rule.
+    settings = _own(corpus, a="\ufeff## PRIV-01 — A\n", b="# Title\n\n## ACC-1 — B\n## ACC-2 — C\n")
+    validate_policy_index(settings)
+    own = ["PRIV-01", "ACC-1", "ACC-2"]
+    assert [c.policy_id for c in retrieve(_classification("docs"), settings)] == own
+    code = [c.policy_id for c in retrieve(_classification("code"), settings)]
+    assert code == ["SEC-01", "SEC-02", "LIC-01", *own]
+
+
+@pytest.mark.parametrize(
+    ("files", "cause"),
+    [
+        ({}, "holds no rule: no \\*.md file"),
+        ({"a": "# Only a title\n\nText.\n"}, "a.md holds no rule"),
+        ({"a": "## PRIV-01 — A\n", "b": "Notes.\n"}, "b.md holds no rule"),
+        ({"a": "## No tracking\n"}, "'No tracking' in .*a.md has no policy id"),
+        ({"a": "# PRIV-01 — A\n\n## PRIV-02 — B\n"}, "PRIV-01 — A' in .*a.md is not read"),
+        ({"a": "## PRIV-01 — A\n\n# PRIV-02 — B\n"}, "PRIV-02 — B' in .*a.md is not read"),
+        ({"a": "## PRIV-01 — A\n\nText.\n\n### PRIV-03 — C\n"}, "PRIV-03 — C' in .* is not read"),
+        ({"a": "## PRIV-01 — A\n## PRIV-01 — A\n"}, "PRIV-01 is used twice, in a.md and in a.md"),
+        ({"a": "## PRIV-01 — A\n", "b": "## PRIV-01 — B\n"}, "used twice, in a.md and in b.md"),
+        ({"a": "## SEC-01 — A\n"}, "SEC-01 is used twice, in security.md and in a.md"),
+    ],
+)
+def test_broken_own_rules_stop_the_start_with_the_cause(
+    corpus: Path, files: dict[str, str], cause: str
+) -> None:
+    with pytest.raises(PolicyIndexError, match=cause):
+        validate_policy_index(_own(corpus, **files))
+
+
+def test_a_sub_heading_without_an_id_stays_part_of_its_rule(corpus: Path) -> None:
+    settings = _own(corpus, a="## PRIV-01 — A\n\n### Examples\n\n# Notes\n\nText.\n")
+    validate_policy_index(settings)
+    (rule,) = retrieve(_classification("docs"), settings)
+    assert "### Examples" in rule.text and "# Notes" in rule.text
+
+
+def test_what_is_not_read_in_the_own_folder_is_named_in_a_warning(
+    corpus: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A fresh logger: the module's own one is cached once an app test has configured logging.
+    monkeypatch.setattr(retrieval_mod, "log", structlog.get_logger())
+    settings = _own(corpus, a="## PRIV-01 — A\n")
+    (corpus / "own" / "more").mkdir()
+    (corpus / "own" / "rules.txt").write_text("## PRIV-02 — B\n", encoding="utf-8")
+    with capture_logs() as logs:
+        validate_policy_index(settings)
+    warned = [Path(entry["path"]).name for entry in logs if entry["log_level"] == "warning"]
+    assert warned == ["more", "rules.txt"]
+
+
+def test_an_own_folder_that_cannot_be_read_stops_the_start(corpus: Path) -> None:
+    for folder in (corpus / "absent", corpus / "index.yaml"):  # missing, and not a folder
+        settings = Settings(gate_policy_index=corpus / "index.yaml", gate_extra_policy_dir=folder)
+        with pytest.raises(PolicyIndexError, match="GATE_EXTRA_POLICY_DIR cannot be read"):
+            validate_policy_index(settings)
+
+
+def test_an_own_file_that_is_not_text_stops_the_start(corpus: Path) -> None:
+    settings = _own(corpus)
+    (corpus / "own" / "a.md").write_bytes(b"\xff\xfe\x00")
+    with pytest.raises(PolicyIndexError, match="missing or unreadable"):
+        validate_policy_index(settings)

@@ -14,11 +14,17 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Added
 
+- **Your own rules.** `GATE_EXTRA_POLICY_DIR` names a folder of rule files that are checked next to
+  the predefined ones, whatever the kind of change. A folder that cannot be read or holds no rule,
+  a heading without an id, and an id used twice stop the start with the cause.
 - A free live check of the GitHub intake, `uv run pytest -m "network and not llm"`, which loads one
   real public pull request with no token and no model call.
 
 ### Changed
 
+- Rule ids such as `SOC2-01`, `ISO27001-01`, `GDPR-ART-05` and `SEC-4` are accepted, and the error for
+  a bad id shows the allowed form. An id with a longer tail, such as `SEC-01.2`, is now refused
+  instead of being read as `SEC-01`.
 - Live intake reads GitHub over its REST interface with `httpx` instead of launching an MCP server,
   so Node and `npx` are no longer needed. The spans `gate.mcp.<tool>` are now
   `gate.github.<request>`.
@@ -28,6 +34,19 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Fixed
 
+- A rule whose id did not start with `SEC`, `DATA` or `LIC` was given to no specialist.
+- A rule with no text below its heading was dropped in silence.
+- An investigation that used its whole tool-call budget counts as failed and goes to a person.
+- A review could end on a false result. These now go to a person, with a reason that names the cause:
+  a diff that was cut for size (`diff_truncated`, also below the risk threshold), a finding on a rule
+  the specialist was not given (`unknown_policy`), a failed investigation (`investigation_failed`),
+  and a block-level scan hit (`static_block`).
+- After **Request more info** the review always returns to that person. A clean second pass used to end
+  as `rejected`.
+- A specialist that reports nothing in a later pass clears its earlier findings.
+- When both specialists escalate, the escalation text names both causes.
+- The rationale says whether the rules were checked, the risk score against the limit, and that a pull
+  request never loaded.
 - A real GitHub pull request can be reviewed with the default settings. The default MCP server was
   archived, refused the gate's requests and had no diff tool, and every failure was a bare `500`.
 - A missing, rejected or under-scoped token, a pull request that does not exist, and a rate limit
@@ -40,6 +59,8 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Security
 
+- Text from the pull request is fenced as untrusted data in every prompt. This lowers the risk of
+  prompt injection and does not remove it.
 - git-lfs no longer runs on a pull request's tree, where a committed `.lfsconfig` could make the
   gate's machine send requests to a host of the author's choice.
 - The GitHub token is no longer handed to an unpinned npm package.

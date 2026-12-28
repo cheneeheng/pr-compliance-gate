@@ -5,6 +5,7 @@ Flow:
     intake --(escalation seeded by a failed load)--> human_gate   (intake short-circuit)
     intake --(else)--> classify -> retrieve_policy -> risk_score
     risk_score --(score < threshold)--> verdict            (cost gate #1: no Sonnet spend)
+    risk_score --(score < threshold, diff was cut)--> human_gate
     risk_score --(else)--> {security_specialist, license_specialist}  (parallel fan-out)
     {specialists} -> reconcile                              (fan-in via the merge reducer)
     reconcile --> investigate | human_gate | verdict        (reconcile writes state.route)
@@ -61,7 +62,8 @@ def _route_after_intake(state: ReviewState) -> str:
 def _route_after_risk(state: ReviewState) -> list[str] | str:
     settings = get_settings()
     if state.risk is not None and state.risk.score < settings.gate_risk_threshold:
-        return "verdict"
+        # A low score on a diff that was cut says nothing about the part nobody saw.
+        return "human_gate" if state.escalation is not None else "verdict"
     return _SPECIALISTS  # parallel fan-out
 
 
@@ -102,7 +104,9 @@ def build_graph_builder() -> StateGraph[ReviewState]:
     builder.add_edge("retrieve_policy", "risk_score")
 
     builder.add_conditional_edges(
-        "risk_score", _route_after_risk, ["security_specialist", "license_specialist", "verdict"]
+        "risk_score",
+        _route_after_risk,
+        ["security_specialist", "license_specialist", "human_gate", "verdict"],
     )
     for specialist in _SPECIALISTS:
         builder.add_edge(specialist, "reconcile")

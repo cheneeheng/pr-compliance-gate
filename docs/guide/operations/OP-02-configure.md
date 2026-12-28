@@ -22,6 +22,7 @@ Check a setting actually took effect by observing behaviour, not by trusting the
 | `GATE_DB_PATH` | `checkpoints.db` | SQLite checkpoint file. Deleting it loses every review's history and any review paused at the human gate. |
 | `GATE_STATE_VERSION` | `2` | Schema generation of the checkpointed state, stamped into the database on first use. If it does not match, the app **refuses to start** rather than crashing on resume. There is no migration for local demo data: delete `checkpoints.db` and re-run. |
 | `GATE_POLICY_INDEX` | *(unset)* | Overrides the policy index location. Unset, it resolves to the bundled/repo copy of `data/policies/index.yaml` — never a working-directory-relative path. |
+| `GATE_EXTRA_POLICY_DIR` | *(unset)* | A folder with your own rule files, checked next to the predefined rules whatever the kind of change. See [HT-05](../how-to/HT-05-add-your-own-rules.md). |
 | `GATE_WORKSPACE_DIR` | `data/workspaces` | Clone cache for live pull requests, keyed by `head_sha`. Safe to delete; it is re-cloned on demand. |
 | `GATE_WORKSPACE_MAX_GB` | `5` | Cache budget. Least-recently-used workspaces are evicted at startup and after each clone. |
 
@@ -109,7 +110,7 @@ re-prompting a model.
 |---|---|---|
 | `GATE_MAX_CYCLES` | `2` | Total investigations per review. Automatic investigations and reviewer **Request more info** actions share this budget. When it is exhausted with open questions remaining, the review escalates with reason `max_cycles`. |
 | `GATE_SPECIALIST_TIMEOUT_S` | `60` | Per-specialist wall-clock budget. On timeout the review escalates with reason `timeout` — it never hangs. |
-| `GATE_MAX_DIFF_CHARS` | `20000` | Diff text is truncated to this length before being sent to a model. Raising it costs more tokens per call; lowering it can hide the relevant hunk from the reviewer agents. |
+| `GATE_MAX_DIFF_CHARS` | `20000` | Diff text is truncated to this length before being sent to a model. A review whose diff was cut always goes to a person, with reason `diff_truncated` and the names of the files. Raising it costs more tokens per call; lowering it sends more reviews to a person. |
 
 ## Investigator sub-agent budgets
 
@@ -119,7 +120,7 @@ returns an inconclusive report rather than raising an error.
 | Var | Default | Effect |
 |---|---|---|
 | `GATE_INVESTIGATOR_MAX_TURNS` | `8` | Maximum model turns in the tool loop. |
-| `GATE_INVESTIGATOR_MAX_TOOL_CALLS` | `15` | Maximum read-only tool calls across the whole investigation, counting all four tools (`read_file`, `grep_repo`, `list_dir`, `run_semgrep`). |
+| `GATE_INVESTIGATOR_MAX_TOOL_CALLS` | `15` | Maximum read-only tool calls across the whole investigation, counting all four tools (`read_file`, `grep_repo`, `list_dir`, `run_semgrep`). An investigation that uses all of them goes to a person with reason `investigation_failed`. |
 | `GATE_INVESTIGATOR_MAX_FILE_CHARS` | `15000` | Maximum characters one tool call returns, for all four tools. Beyond it the middle is cut and marked. A `grep_repo` answer is cut at the end instead. |
 
 `GATE_SEMGREP_MAX_RUNS` (see [Static analysis](#static-analysis)) is a *second, narrower* ceiling

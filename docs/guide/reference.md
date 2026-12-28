@@ -62,13 +62,13 @@ body of `GET /api/reviews/{thread_id}`, and it is what a checkpoint holds.
 | `workspace_path` | string or `null` | the source adapter | The investigator's sandbox root. `null` when the load failed before materializing one. |
 | `diff` | string | the source adapter | The unified diff. Empty when the load failed. |
 | `files_changed` | array of string | the source adapter | Parsed from the diff's `diff --git` headers. |
-| `policy_context` | array of `PolicyChunk` | `retrieve_policy` | Every section of every mapped policy file. |
+| `policy_context` | array of `PolicyChunk` | `retrieve_policy` | Every section of every mapped policy file, then every rule of your own. |
 | `classification` | `Classification` or `null` | `classify` | |
 | `risk` | `RiskAssessment` or `null` | `risk_score` | |
 | `specialist_findings` | array of `Finding` | both specialists | Merged per specialist — see *Channels that do not overwrite*. |
 | `investigation` | `InvestigationReport` or `null` | `investigate` | The most recent round only. |
 | `loop_count` | integer | `investigate` | Investigation rounds used, against `GATE_MAX_CYCLES`. Only `investigate` increments it, so resuming from a checkpoint cannot double-count. |
-| `escalation` | `EscalationRecord` or `null` | the source adapter, either specialist, or `reconcile` | First write wins — see *Channels that do not overwrite*. |
+| `escalation` | `EscalationRecord` or `null` | the source adapter, `risk_score`, either specialist, or `reconcile` | The first reason stays — see *Channels that do not overwrite*. |
 | `human_decision` | `HumanDecision` or `null` | `human_gate`, on resume | |
 | `verdict` | `Verdict` or `null` | `verdict` | Populated means the review is `done`. |
 | `route` | string or `null` | `reconcile` | Internal: the routing decision the next edge reads. |
@@ -86,7 +86,7 @@ that a model would have produced.
 | `Classification` | `change_type`, `summary`, `touched_areas` (array of string) |
 | `RiskAssessment` | `score` (0–100), `level`, `reasons` (array of string), `model_used` |
 | `Finding` | `specialist`, `severity`, `policy_id`, `description`, `confidence` (0.0–1.0), `needs_more_context` |
-| `InvestigationReport` | `summary`, `findings` (array of string), `files_examined`, `tool_calls_count`, `cost_estimate_usd`, `static_analysis` (array of `StaticFinding`), `semgrep_runs` |
+| `InvestigationReport` | `summary`, `findings` (array of string), `files_examined`, `tool_calls_count`, `cost_estimate_usd`, `static_analysis` (array of `StaticFinding`), `semgrep_runs`, `failed` |
 | `StaticFinding` | `rule_id`, `severity`, `path`, `line`, `message` |
 | `EscalationRecord` | `reason`, `detail` |
 | `HumanDecision` | `action`, `note`, `decided_at` |
@@ -96,18 +96,18 @@ Every enumerated value above is listed under [Statuses and enumerations](#status
 
 On `InvestigationReport`, the model authors `summary` and `findings` only. Every count —
 `tool_calls_count`, `files_examined`, `cost_estimate_usd`, `static_analysis`, `semgrep_runs` — is
-measured by the harness.
+measured by the harness, and so is `failed`: true when the investigation broke off or gave no answer.
 
 ### Channels that do not overwrite
 
 Two fields have more than one writer, so both need a merge rule:
 
 - **`specialist_findings`.** A fresh batch from one specialist replaces that specialist's earlier
-  findings and leaves the other specialist's untouched. Without this, a second investigation round
+  findings and leaves the other specialist's untouched. An empty batch clears them. Without this, a second investigation round
   would pile on top of the first, and a question already answered would still read as
   `needs_more_context` forever.
-- **`escalation`.** The first write wins. Both specialists run in the same parallel step, so both
-  can escalate at once.
+- **`escalation`.** The first `reason` stays, and each later cause adds its text to `detail`. Both
+  specialists run in the same parallel step, so both can escalate at once.
 
 Every other field is last-write-wins.
 
@@ -120,7 +120,7 @@ Every other field is last-write-wins.
 | Risk level | `low`, `medium`, `high` |
 | Specialist | `security`, `license` |
 | Finding severity | `info`, `warn`, `block` |
-| Escalation reason | `timeout`, `disagreement`, `max_cycles`, `pr_too_large`, `source_unavailable` |
+| Escalation reason | `timeout`, `disagreement`, `max_cycles`, `diff_truncated`, `unknown_policy`, `investigation_failed`, `static_block`, `pr_too_large`, `source_unavailable` |
 | Decision action | `approve`, `reject`, `request_info` |
 | Verdict outcome | `approved`, `rejected`, `auto_approved` |
 | Source | `fixture`, `github` |
@@ -139,24 +139,38 @@ over rather than trying to resume it.
 
 ## Routing rules
 
-Two routing points, both plain application code with no model involved.
+Three routing points, all plain application code with no model involved.
 
 **At intake.** If loading the pull request already failed — `pr_too_large` or
 `source_unavailable` — the review goes straight to the human gate, skipping classification, risk
 scoring, and both specialists. A review whose outcome is already decided never pays for a model
 call.
 
+**At the risk score.** A score below `GATE_RISK_THRESHOLD` goes to the verdict with no rule checked,
+or to the human gate when the diff was cut (`diff_truncated`). Any other score goes to both
+specialists.
+
 **At reconcile,** a first-match-wins ladder:
 
-1. An escalation is already recorded (for example a specialist timeout) → human gate.
-2. Any `block`-severity finding → human gate.
+1. An escalation is already recorded (a specialist timeout, `diff_truncated`, `unknown_policy`) →
+   human gate.
+2. Any `block`-severity finding → human gate. The same for a `block`-level scan hit
+   (`static_block`) and for a failed investigation (`investigation_failed`).
 3. A finding needs more context **and** loop budget remains → investigate.
 4. A finding needs more context and the budget is spent → escalate `max_cycles` → human gate.
 5. Two specialists rated the same policy differently → escalate `disagreement` → human gate.
-6. Otherwise → verdict.
+6. A person asked for more information → back to the human gate, whatever the findings.
+7. Otherwise → verdict.
 
 The loop counter is incremented only by the investigation step, so resuming from a checkpoint
 cannot double-count it.
+
+## Text from the pull request
+
+The author of a pull request can write text that tries to steer the models. The classify, risk,
+specialist and investigator prompts put the diff, the file names and the investigator's notes between tags with a random
+id, and tell the model that nothing in there is an instruction. This lowers the risk and does not remove
+it: a model can still be misled, so an automatic approval is no proof against a hostile author.
 
 ## Investigator sandbox
 
@@ -186,11 +200,16 @@ overrides matched against the classification's touched areas. Retrieval returns 
 section of every mapped file — there is no similarity search, no vector store, no embedding model,
 and no ingestion step.
 
+The rules in `GATE_EXTRA_POLICY_DIR` are added after them on every change, whatever its type. Ids
+that start with `LIC-` go to the license specialist, all others to the security specialist. See
+[HT-05](how-to/HT-05-add-your-own-rules.md).
+
 Keyword matching is whole-token and case-folded: an override on `auth` matches a touched area of
 "auth module" but not "author metadata".
 
 The index is validated at startup. The server refuses to start if a change type is unmapped, a
-named file is missing, or a `##` heading does not begin with a policy id like `SEC-01`.
+named file is missing, a `##` heading does not begin with a policy id like `SEC-01`, an id is used
+twice, or the folder in `GATE_EXTRA_POLICY_DIR` cannot be read or holds no rule.
 
 ## Span vocabulary
 

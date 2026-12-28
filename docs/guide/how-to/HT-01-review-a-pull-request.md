@@ -117,6 +117,11 @@ Present only when the review was escalated. The reason is one of:
 - `timeout` — a specialist exceeded its time budget.
 - `max_cycles` — questions remained after the investigation budget was spent.
 - `disagreement` — the two specialists rated the same policy differently.
+- `diff_truncated` — the diff is longer than `GATE_MAX_DIFF_CHARS`. The text names the files that the
+  models did not see whole.
+- `unknown_policy` — a specialist cited a rule it was not given.
+- `investigation_failed` — the investigation broke off, so its questions are still open.
+- `static_block` — the static scan found a match at level `block`.
 - `pr_too_large` — the pull request changes more files than `GATE_GH_MAX_FILES`, or more than
   GitHub will serve as one diff. The gate refuses
   rather than reviewing a subset. Split the pull request, or ask your operator to raise the cap.

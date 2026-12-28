@@ -58,7 +58,8 @@ def test_open_questions_takes_only_unanswered_findings() -> None:
             _question("already settled", needs_context=False),
         ],
     )
-    assert _open_questions(state) == ["is the signature checked?"]
+    (question,) = _open_questions(state)
+    assert "is the signature checked?" in question
 
 
 def test_a_human_request_for_info_becomes_an_investigation_lead() -> None:
@@ -68,7 +69,9 @@ def test_a_human_request_for_info_becomes_an_investigation_lead() -> None:
         specialist_findings=[_question("machine question")],
         human_decision=HumanDecision(action=DecisionAction.request_info, note="human question"),
     )
-    assert _open_questions(state) == ["machine question", "human question"]
+    machine, human = _open_questions(state)
+    assert "machine question" in machine and machine.startswith("<untrusted-")
+    assert human == "human question"
 
 
 def test_other_human_actions_are_not_leads() -> None:

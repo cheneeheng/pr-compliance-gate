@@ -13,20 +13,23 @@ import asyncio
 from pydantic import BaseModel, Field
 
 from gate.config import Settings, get_settings
-from gate.graph.state import EscalationRecord, Finding, ReviewState, Specialty
+from gate.graph.state import (
+    EscalationRecord,
+    Finding,
+    FindingBatch,
+    PolicyChunk,
+    ReviewState,
+    Specialty,
+)
 from gate.llm.models import specialist_model, structured_call, truncate_diff_by_file
-from gate.llm.prompts import specialist_system
+from gate.llm.prompts import specialist_system, untrusted
 from gate.logging import get_logger
 
 log = get_logger(__name__)
 
-# Which policy-id prefixes each specialty reviews. Data-handling policies (DATA-*) are reviewed
-# by the security specialist — the plan defines only security/license specialists, and PII/data
-# controls are a security concern. (See DECISION_LOG entry 4.)
-_PREFIXES: dict[Specialty, tuple[str, ...]] = {
-    Specialty.security: ("SEC", "DATA"),
-    Specialty.license: ("LIC",),
-}
+# Rule ids with this prefix go to the license specialist. Every other id goes to the security
+# specialist, so a rule with an id nobody foresaw still has a reviewer.
+_LICENSE_PREFIX = "LIC-"
 
 
 class _FindingList(BaseModel):
@@ -35,9 +38,14 @@ class _FindingList(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
 
 
-def _policy_slice(state: ReviewState, specialty: Specialty) -> str:
-    prefixes = _PREFIXES[specialty]
-    chunks = [c for c in state.policy_context if c.policy_id.startswith(prefixes)]
+def _policy_slice(state: ReviewState, specialty: Specialty) -> list[PolicyChunk]:
+    wants_license = specialty == Specialty.license
+    return [
+        c for c in state.policy_context if c.policy_id.startswith(_LICENSE_PREFIX) == wants_license
+    ]
+
+
+def _render(chunks: list[PolicyChunk]) -> str:
     if not chunks:
         return "(no policy chunks matched this specialty)"
     return "\n\n".join(f"[{c.policy_id}] ({c.source_file})\n{c.text}" for c in chunks)
@@ -48,9 +56,10 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
     # Per-file-aware, so a specialist always sees whole hunks and the trailing marker names the
     # files the budget dropped — it can flag "I could not see X" instead of judging in ignorance.
     diff = truncate_diff_by_file(state.diff, settings.gate_max_diff_chars)
-    user = f"Diff:\n{diff}\n\nPolicy chunks:\n{_policy_slice(state, specialty)}"
+    chunks = _policy_slice(state, specialty)
+    user = f"Diff:\n{untrusted(diff)}\n\nPolicy chunks:\n{_render(chunks)}"
     if state.investigation is not None:
-        user += f"\n\nInvestigation notes:\n{state.investigation.summary}"
+        user += f"\n\nInvestigation notes:\n{untrusted(state.investigation.summary)}"
         # Concrete evidence, so a specialist can cite rule/path/line in a Finding.description and
         # raise severity to `block` with something behind it. `merge_findings` is what makes the
         # raise visible: the re-run's batch *replaces* this specialist's prior findings, so the
@@ -60,7 +69,7 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
             for f in state.investigation.static_analysis
         )
         if evidence:
-            user += f"\n\nStatic analysis hits:\n{evidence}"
+            user += f"\n\nStatic analysis hits:\n{untrusted(evidence)}"
 
     try:
         result = await asyncio.wait_for(
@@ -85,7 +94,17 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
     # Trust the routing key, not the model: force the specialist field to match this node.
     findings = [f.model_copy(update={"specialist": specialty}) for f in result.findings]
     log.debug("specialist_done", pr_id=state.pr_id, specialist=specialty.value, n=len(findings))
-    return {"specialist_findings": findings}
+    update: dict[str, object] = {
+        "specialist_findings": FindingBatch(specialist=specialty, findings=findings)
+    }
+    unknown = sorted({f.policy_id for f in findings} - {c.policy_id for c in chunks})
+    if unknown:
+        update["escalation"] = EscalationRecord(
+            reason="unknown_policy",
+            detail=f"{specialty.value} specialist cited a rule it was not given: "
+            f"{', '.join(unknown)}",
+        )
+    return update
 
 
 async def security_specialist(state: ReviewState) -> dict[str, object]:

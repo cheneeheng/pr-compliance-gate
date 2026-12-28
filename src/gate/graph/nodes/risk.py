@@ -7,9 +7,9 @@ thresholds, so tuning the gate never means re-prompting.
 from __future__ import annotations
 
 from gate.config import Settings, get_settings
-from gate.graph.state import ReviewState, RiskAssessment, RiskLevel
-from gate.llm.models import classifier_model, structured_call, truncate_diff_by_file
-from gate.llm.prompts import RISK_SYSTEM
+from gate.graph.state import EscalationRecord, ReviewState, RiskAssessment, RiskLevel
+from gate.llm.models import classifier_model, cut_files, structured_call, truncate_diff_by_file
+from gate.llm.prompts import RISK_SYSTEM, untrusted
 from gate.logging import get_logger
 
 log = get_logger(__name__)
@@ -31,9 +31,10 @@ async def risk_score(state: ReviewState) -> dict[str, object]:
     diff = truncate_diff_by_file(state.diff, settings.gate_max_diff_chars)
     classification_json = state.classification.model_dump_json() if state.classification else "{}"
     user = (
-        f"Classification:\n{classification_json}\n\n"
+        # Its summary and areas are written by a model that read the diff.
+        f"Classification:\n{untrusted(classification_json)}\n\n"
         f"Relevant policy excerpts:\n{policy_summary or '(none retrieved)'}\n\n"
-        f"Diff:\n{diff}"
+        f"Diff:\n{untrusted(diff)}"
     )
     assessment = await structured_call(
         classifier_model(settings), RiskAssessment, RISK_SYSTEM, user
@@ -41,4 +42,13 @@ async def risk_score(state: ReviewState) -> dict[str, object]:
     assessment.level = derive_level(assessment.score, settings)
     assessment.model_used = settings.gate_model_classifier
     log.debug("risk_scored", pr_id=state.pr_id, score=assessment.score, level=assessment.level)
-    return {"risk": assessment}
+    update: dict[str, object] = {"risk": assessment}
+    # Recorded here because this node is on both paths, the low-risk exit and the specialists.
+    cut = cut_files(state.diff, state.files_changed, settings.gate_max_diff_chars)
+    if cut:
+        update["escalation"] = EscalationRecord(
+            reason="diff_truncated",
+            detail=f"the models did not see the whole diff (GATE_MAX_DIFF_CHARS="
+            f"{settings.gate_max_diff_chars}), cut or missing: {', '.join(cut)}",
+        )
+    return update

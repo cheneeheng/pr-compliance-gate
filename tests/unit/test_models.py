@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from gate.config import Settings
@@ -12,6 +13,7 @@ from gate.llm.models import (
     _FALLBACK_PRICE,
     PRICE_TABLE,
     classifier_model,
+    cut_files,
     effort_for,
     estimate_cost,
     investigator_model,
@@ -89,6 +91,32 @@ def test_a_single_oversized_file_falls_back_to_the_blunt_cut() -> None:
     result = truncate_diff_by_file(single, 200)
 
     assert "truncated" in result and len(result) < len(single)
+
+
+_SMALL = "diff --git a/small.py b/small.py\n+x\n"
+_BIG = "diff --git a/big.py b/big.py\n" + "+line\n" * 100
+_HUGE = "diff --git a/big.py b/big.py\n" + "+line\n" * 400
+
+
+@pytest.mark.parametrize(
+    ("diff", "files", "expected"),
+    [
+        (_SMALL + _BIG, ["small.py", "big.py"], []),
+        (_SMALL + _HUGE, ["small.py", "big.py"], ["big.py"]),  # dropped whole
+        (_HUGE + _SMALL, ["big.py", "small.py"], ["big.py"]),
+        (_HUGE, ["big.py"], ["big.py"]),  # its middle is gone
+        ("no header\n" * 200, [], ["(text before the first file)"]),
+        # Cut before the graph saw it: the list of files still knows.
+        (truncate_diff_by_file(_SMALL + _BIG, 100), ["small.py", "big.py"], ["big.py"]),
+        (truncate_diff_by_file(_BIG, 100), ["big.py"], ["big.py"]),
+        # Git quotes this name, the list does not. Nothing is missing.
+        ('diff --git "a/\\303\\251.py" "b/\\303\\251.py"\n+x\n', ["é.py"], []),
+    ],
+)
+def test_cut_files_names_every_file_that_is_not_shown_whole(
+    diff: str, files: list[str], expected: list[str]
+) -> None:
+    assert cut_files(diff, files, 1000) == expected
 
 
 def test_the_cheap_tier_gets_a_smaller_output_budget() -> None:

@@ -1,4 +1,4 @@
-"""reconcile routing-brain unit tests — all six routes (ITER_02 §04).
+"""reconcile routing-brain unit tests — all seven rules (ITER_02 §04).
 
 Rule 5 (disagreement) fires on what survives rule 2: a severity split between specialists on one
 policy, with no block anywhere (a block would have escalated at rule 2). See DECISION_LOG entry 8.
@@ -73,7 +73,7 @@ async def test_rule5_contested_policy_escalates_disagreement() -> None:
     assert update["escalation"].reason == "disagreement"  # type: ignore[union-attr]
 
 
-async def test_rule6_clean_routes_verdict() -> None:
+async def test_rule7_clean_routes_verdict() -> None:
     state = _state(specialist_findings=[_finding(severity=Severity.info)])
     assert (await reconcile(state))["route"] == ROUTE_VERDICT
 

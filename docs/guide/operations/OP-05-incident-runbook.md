@@ -85,6 +85,7 @@ limiting, run fewer reviews concurrently.
 |---|---|
 | `no repo snapshot for <pr_id>` | The fixture has no `repo/` directory. The sub-agent has nothing to read. |
 | `no answer produced` | The tool loop ran but never produced a final structured answer — usually a turn budget too small for the question. |
+| `all <n> tool calls were used` | The sub-agent spent `GATE_INVESTIGATOR_MAX_TOOL_CALLS`. The text after it is its answer on what it saw so far. |
 | `Claude Code not found` | The Agent SDK could not locate the `claude` CLI. It runs the investigator as a subprocess, so the CLI must be installed and on the `PATH` of the account running the server — not merely on your interactive shell's `PATH`. |
 | `Failed to start Claude Code: …` | The CLI was found but the subprocess did not come up. The trailing text is the underlying error; an authentication failure here means the key never reached the subprocess. |
 | anything else | An SDK or API error; the text is the underlying exception. Cross-check `investigation_error` in the log. |
@@ -123,8 +124,10 @@ deliberately not "author metadata".
 | Message | Cause | Remediation |
 |---|---|---|
 | `policy index has no entry for change_type(s): …` | A change type is unmapped in `index.yaml`. | Add an entry. An empty list is valid; an absent key is not. |
-| `policy file 'x.md' is missing or unreadable` | `index.yaml` names a file that does not exist. | Fix the name or add the file. |
-| `heading '…' has no policy id` | A `##` heading does not start with an `XX-00` id. | Fix the heading; specialists cite that id. |
+| `policy file '…/x.md' is missing or unreadable` | `index.yaml` names a file that does not exist. | Fix the name or add the file. |
+| `heading '…' in … has no policy id` | A `##` heading does not start with an id such as `SEC-01`. | Fix the heading; specialists cite that id. |
+| `rule id … is used twice` | Two rules share one id. | Give one of them another id. |
+| `GATE_EXTRA_POLICY_DIR …`, or a file in that folder | The folder with your own rules is broken. | See [HT-05](../how-to/HT-05-add-your-own-rules.md#if-the-server-does-not-start). |
 | `… was written at GATE_STATE_VERSION=N but this build is version M` | The checkpoint schema changed under an existing database. | No migration exists for local demo data: back up `checkpoints.db` if the history matters, then delete it. |
 
 These are deliberate: a config error fails the *process*, not a review halfway through.
