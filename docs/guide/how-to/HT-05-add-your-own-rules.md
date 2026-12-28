@@ -3,7 +3,8 @@
 [← Guide index](../index.md)
 
 - **When:** your organization has rules that the predefined ones in `data/policies/` do not cover.
-- **Prerequisites:** you can edit `.env` and restart the server.
+- **Prerequisites:** for the page, you can edit `.env` and restart the server. The command and the Python call
+  need neither: see [HT-07](HT-07-review-without-the-page.md).
 
 ## Steps
 

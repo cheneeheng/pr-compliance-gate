@@ -32,7 +32,7 @@ Their full text is in [`data/policies/`](data/policies/).
 
 You need [`uv`](https://docs.astral.sh/uv/), `git` 2.31 or newer, and an
 [Anthropic API key](https://console.anthropic.com/). Python 3.12 or newer is used, and `uv` fetches it
-when it is missing. Every review calls paid models, at least four times.
+when it is missing. Every review calls paid models, at least four times. So does a review of a sample.
 
 ### With the command
 
@@ -55,6 +55,8 @@ The exit code is `0` when every rule is `passed` or `warning`, `1` when one is `
 
 ### From Python
 
+In a folder with a `pyproject.toml`, which `uv init` makes:
+
 ```bash
 uv add "pr-compliance-gate[semgrep] @ git+https://github.com/cheneeheng/pr-compliance-gate"
 ```
@@ -67,7 +69,7 @@ for r in review_pull_request("https://github.com/OWNER/REPO/pull/7"):
 ```
 
 It reads the same key and token, and raises `ReviewError` with the cause when the pull request was not
-reviewed. `uv add` works in a project of yours. The package is not on PyPI.
+reviewed. The package is not on PyPI.
 
 ### On the web page
 
@@ -82,7 +84,7 @@ cp .env.example .env                     # then set ANTHROPIC_API_KEY in .env
 uv run uvicorn gate.api.app:app          # http://127.0.0.1:8000
 ```
 
-It has no login and answers only on your own machine. Do not add `--reload`: on Windows the gate then cannot
+It has no login and answers only on your own machine. Add `--port 8001` when the port is in use. Do not add `--reload`: on Windows the gate then cannot
 start the programs it needs. [Getting started](docs/guide/getting-started.md) walks through a first review.
 
 ## Add your own rules
@@ -103,7 +105,8 @@ Then name the folder:
 - Python: `review_pull_request(url, rules="my-rules")`
 - page: set `GATE_EXTRA_POLICY_DIR` to the folder in `.env` and restart the server
 
-Your rules are checked next to the predefined ones on every pull request.
+Your rules are checked next to the predefined ones on every pull request, and each gets a line of its own in the
+results. A broken rule file stops the command or the server with the cause, before anything is paid.
 [How to add your own rules](docs/guide/how-to/HT-05-add-your-own-rules.md) has the form of the ids and each
 error message.
 
