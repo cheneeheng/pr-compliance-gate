@@ -32,12 +32,17 @@ keywords = [
     "fastapi",
 ]
 dependencies = [
+    # An installed wheel has no lock file and takes the newest versions. An upper limit stands where the
+    # gate relies on more than the common calls, so that a next major version could break a review.
     # Orchestration
-    "langgraph>=0.2",
-    "langgraph-checkpoint-sqlite>=2.0",
+    "langgraph>=0.2,<2",
+    "langgraph-checkpoint-sqlite>=2.0,<4",
     # Linear intake leg
     "langchain>=0.3",
-    "langchain-anthropic>=0.3",
+    # `llm/models.py` overrides a private method of the first and builds a client of the second, which
+    # the first requires with no upper limit.
+    "langchain-anthropic>=0.3,<2",
+    "anthropic<3",
     # Policy index (data/policies/index.yaml)
     "pyyaml>=6.0",
     # Investigator harness (SDK is young; pin the minor at install time if its surface moves)
@@ -61,8 +66,9 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     # Config + logging
-    "pydantic>=2.7",
-    "pydantic-settings>=2.3",
+    "pydantic>=2.7,<3",
+    # `_env_file` keeps a pull request's own `.env` out of its review.
+    "pydantic-settings>=2.3,<3",
     "structlog>=24.1",
 ]
 
