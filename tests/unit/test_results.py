@@ -130,6 +130,21 @@ def test_a_review_without_an_investigation_says_nothing_about_a_scan() -> None:
     assert not any("scan" in r.reason for r in _full())
 
 
+@pytest.mark.parametrize(
+    ("summary", "cause"),
+    [
+        ("investigation inconclusive: the CLI\n did not start", " (the CLI did not start)"),
+        ("investigation inconclusive: " + "x" * 500, f" ({'x' * 150}…)"),
+        ("a later round that answered", ""),
+    ],
+)
+def test_the_reason_says_why_an_investigation_failed(summary: str, cause: str) -> None:
+    report = InvestigationReport(summary=summary, failed=True, semgrep_runs=1)
+    assert {r.reason for r in _full(investigation=report)} == {
+        f"an earlier investigation failed{cause}, and what it left open may be about this rule"
+    }
+
+
 def test_a_failed_investigation_makes_every_rule_undecided() -> None:
     results = _full(investigation=InvestigationReport(summary="boom", failed=True, semgrep_runs=1))
     assert {(r.result.value, r.reason) for r in results} == {

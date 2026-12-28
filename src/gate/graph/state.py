@@ -218,6 +218,15 @@ class InvestigationReport(BaseModel):
     failed: bool = False
 
     @property
+    def cause_of_failure(self) -> str:
+        """Why it failed, in a few words, or an empty string when the summary does not say."""
+        prefix = "investigation inconclusive: "
+        if not self.summary.startswith(prefix):
+            return ""  # written by a model, as in a later round that did answer
+        cause = " ".join(self.summary.removeprefix(prefix).split())
+        return f"{cause[:150]}…" if len(cause) > 150 else cause
+
+    @property
     def missing_scan(self) -> str:
         """Why nothing was scanned, or an empty string when a scan ended well."""
         return self.scan_problem or (

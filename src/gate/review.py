@@ -16,7 +16,7 @@ from uuid import uuid4
 import structlog
 from langgraph.checkpoint.memory import InMemorySaver
 
-from gate.config import Settings, settings_without_dotenv, use_settings
+from gate.config import Settings, settings_without_dotenv, use_settings, without_secrets
 from gate.errors import GateError, ReviewError
 from gate.graph.build import compile_graph
 from gate.graph.checkpoint import use_state_allowlist
@@ -61,10 +61,9 @@ def review_pull_request(pr_url: str, rules: str | Path | None = None) -> list[Ru
     if not structlog.is_configured():
         configure_logging(logging.WARNING, stderr=True)
 
-    secrets: list[str] = []
+    settings: Settings | None = None
     try:
         settings = settings_without_dotenv()
-        secrets = [settings.anthropic_api_key, settings.gate_github_token]
         if rules == "":  # `Path("")` is the working folder
             raise ReviewError("the name of the folder with your own rules is empty")
         if rules is not None:
@@ -84,8 +83,8 @@ def review_pull_request(pr_url: str, rules: str | Path | None = None) -> list[Ru
             )
     except Exception as exc:  # noqa: BLE001 — the one documented error, whatever went wrong
         cause = str(exc) if isinstance(exc, GateError) else f"{type(exc).__name__}: {exc}"
-        for secret in filter(None, secrets):
-            cause = cause.replace(secret, "[secret]")
+        if settings is not None:
+            cause = without_secrets(cause, settings)
         # `from None`, because the text of the first error can hold what was just taken out.
         raise ReviewError(cause) from None
 

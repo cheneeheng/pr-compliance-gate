@@ -36,6 +36,7 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Changed
 
+- When an investigation failed, the reason of each undecided rule names the cause.
 - After an investigation without a static scan, the reason of each rule says that none ran and why, such as
   a missing scanner or a timeout. The page no longer shows "no static findings" for a scan that failed.
 - **Breaking: every rule is checked on every pull request**, whatever the risk score and the kind of

@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from gate.agents.tools.semgrep import render as render_semgrep
 from gate.agents.tools.semgrep import run_semgrep
-from gate.config import Settings
+from gate.config import Settings, without_secrets
 from gate.graph.state import (
     DecisionAction,
     InvestigationReport,
@@ -500,10 +500,11 @@ async def _run_investigation(
                 if type(message).__name__ == "ResultMessage":
                     cost = _extract_cost(message, settings)
     except Exception as exc:  # noqa: BLE001 — failure must land on a human, not the graph
-        log.info("investigation_error", pr_id=state.pr_id, error=str(exc))
+        cause = without_secrets(str(exc), settings)
+        log.info("investigation_error", pr_id=state.pr_id, error=cause)
         return InvestigationReport(
             failed=True,
-            summary=f"investigation inconclusive: {exc}",
+            summary=f"investigation inconclusive: {cause}",
             files_examined=tracker.files_examined,
             tool_calls_count=tracker.tool_calls,
             cost_estimate_usd=cost,
@@ -517,10 +518,11 @@ async def _run_investigation(
     try:
         answer = await _summarize(questions, transcript, tracker.files_examined, settings)
     except Exception as exc:  # noqa: BLE001 — the synthesis turn must not raise into the graph
-        log.info("investigation_summarize_error", pr_id=state.pr_id, error=str(exc))
+        cause = without_secrets(str(exc), settings)
+        log.info("investigation_summarize_error", pr_id=state.pr_id, error=cause)
         return InvestigationReport(
             failed=True,
-            summary=transcript or f"investigation inconclusive: {exc}",
+            summary=transcript or f"investigation inconclusive: {cause}",
             findings=[transcript] if transcript else [],
             files_examined=tracker.files_examined,
             tool_calls_count=tracker.tool_calls,
