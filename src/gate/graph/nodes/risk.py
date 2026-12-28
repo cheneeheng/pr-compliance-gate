@@ -9,7 +9,7 @@ from __future__ import annotations
 from gate.config import Settings, get_settings
 from gate.graph.state import EscalationRecord, ReviewState, RiskAssessment, RiskLevel
 from gate.llm.models import classifier_model, cut_files, structured_call, truncate_diff_by_file
-from gate.llm.prompts import RISK_SYSTEM
+from gate.llm.prompts import RISK_SYSTEM, untrusted
 from gate.logging import get_logger
 
 log = get_logger(__name__)
@@ -31,9 +31,10 @@ async def risk_score(state: ReviewState) -> dict[str, object]:
     diff = truncate_diff_by_file(state.diff, settings.gate_max_diff_chars)
     classification_json = state.classification.model_dump_json() if state.classification else "{}"
     user = (
-        f"Classification:\n{classification_json}\n\n"
+        # Its summary and areas are written by a model that read the diff.
+        f"Classification:\n{untrusted(classification_json)}\n\n"
         f"Relevant policy excerpts:\n{policy_summary or '(none retrieved)'}\n\n"
-        f"Diff:\n{diff}"
+        f"Diff:\n{untrusted(diff)}"
     )
     assessment = await structured_call(
         classifier_model(settings), RiskAssessment, RISK_SYSTEM, user

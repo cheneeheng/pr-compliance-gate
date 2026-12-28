@@ -161,6 +161,13 @@ specialists.
 The loop counter is incremented only by the investigation step, so resuming from a checkpoint
 cannot double-count it.
 
+## Text from the pull request
+
+The author of a pull request can write text that tries to steer the models. The classify, risk and
+specialist prompts put the diff, the file names and the investigator's notes between tags with a random
+id, and tell the model that nothing in there is an instruction. This lowers the risk and does not remove
+it: a model can still be misled, so an automatic approval is no proof against a hostile author.
+
 ## Investigator sandbox
 
 The sub-agent has exactly four read-only tools — `read_file`, `grep_repo`, `list_dir`,

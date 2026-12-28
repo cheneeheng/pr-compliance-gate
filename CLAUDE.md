@@ -171,7 +171,10 @@ this survives process restarts.
   shape response. Graph runs are spawned as tracked background tasks (`_spawn`).
 - **Model construction** is centralized in `llm/models.py` (`structured_call`, per-tier
   factories, cost estimation) — no node builds raw messages or `ChatAnthropic` itself.
-- **Prompts** live in `llm/prompts.py`.
+- **Prompts** live in `llm/prompts.py`. Text that a pull request can influence (the diff with its file
+  names, the classification, the investigator's notes and scan hits) enters a prompt only through
+  `untrusted()`, which fences it with a random id. That lowers the risk of prompt injection and does
+  not remove it.
 - **Errors**: domain exceptions subclass `GateError` (`errors.py`); a single handler in
   `api/app.py` maps them to status codes (`FixtureError`->422, `ReviewNotFoundError`->404,
   `NoPendingDecisionError`->409).

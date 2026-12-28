@@ -22,7 +22,7 @@ from gate.graph.state import (
     Specialty,
 )
 from gate.llm.models import specialist_model, structured_call, truncate_diff_by_file
-from gate.llm.prompts import specialist_system
+from gate.llm.prompts import specialist_system, untrusted
 from gate.logging import get_logger
 
 log = get_logger(__name__)
@@ -57,9 +57,9 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
     # files the budget dropped — it can flag "I could not see X" instead of judging in ignorance.
     diff = truncate_diff_by_file(state.diff, settings.gate_max_diff_chars)
     chunks = _policy_slice(state, specialty)
-    user = f"Diff:\n{diff}\n\nPolicy chunks:\n{_render(chunks)}"
+    user = f"Diff:\n{untrusted(diff)}\n\nPolicy chunks:\n{_render(chunks)}"
     if state.investigation is not None:
-        user += f"\n\nInvestigation notes:\n{state.investigation.summary}"
+        user += f"\n\nInvestigation notes:\n{untrusted(state.investigation.summary)}"
         # Concrete evidence, so a specialist can cite rule/path/line in a Finding.description and
         # raise severity to `block` with something behind it. `merge_findings` is what makes the
         # raise visible: the re-run's batch *replaces* this specialist's prior findings, so the
@@ -69,7 +69,7 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
             for f in state.investigation.static_analysis
         )
         if evidence:
-            user += f"\n\nStatic analysis hits:\n{evidence}"
+            user += f"\n\nStatic analysis hits:\n{untrusted(evidence)}"
 
     try:
         result = await asyncio.wait_for(

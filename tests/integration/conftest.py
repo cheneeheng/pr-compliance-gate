@@ -52,6 +52,7 @@ class Pipeline:
         default_factory=lambda: InvestigationReport(summary="looked around")
     )
     prompts: dict[str, list[str]] = field(default_factory=dict)
+    systems: dict[str, str] = field(default_factory=dict)
     rounds: int = 0
     finding: Callable[..., Finding] = _finding
     graph: Any = field(default_factory=lambda: compile_graph(use_state_allowlist(InMemorySaver())))
@@ -83,6 +84,7 @@ def pipeline(monkeypatch: pytest.MonkeyPatch) -> Pipeline:
             name = "security" if "the security compliance specialist" in system else "license"
             answer = specialists_mod._FindingList(findings=pipe.findings(name, pipe.rounds))
         pipe.prompts.setdefault(name, []).append(user)
+        pipe.systems[name] = system
         return answer
 
     async def _investigate(_state: object, _settings: object) -> InvestigationReport:
