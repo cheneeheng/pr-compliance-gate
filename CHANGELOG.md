@@ -25,6 +25,8 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
   longer blocks the server while it runs.
 - `list_dir` and `run_semgrep` answers are cut at `GATE_INVESTIGATOR_MAX_FILE_CHARS` too, so no
   tool call can flood the investigator's context.
+- The semgrep scan ignores `nosemgrep` comments and a `.semgrepignore` that the pull request
+  brings. Either one turned a scan with findings into a clean one.
 
 ### Removed
 

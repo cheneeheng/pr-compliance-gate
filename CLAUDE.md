@@ -148,7 +148,10 @@ Key invariants:
   because the CLI expands `@path` in a prompt into the file's content without any tool.
 - `run_semgrep` (`agents/tools/semgrep.py`) uses the committed `rules/` ruleset resolved through
   `paths.py` to an **absolute** path. Never `--config auto`: it fetches rules over the network at
-  run time, breaking the no-network sandbox and making results non-deterministic. A *failed* run
+  run time, breaking the no-network sandbox and making results non-deterministic. The pull request
+  must not silence it: `--disable-nosem`, plus a random ignore-file name because semgrep cannot
+  switch `.semgrepignore` off. `test_semgrep_suppressions.py` proves both against the real semgrep;
+  rerun it when the pin moves, since `--x-semgrepignore-filename` is experimental. A *failed* run
   still increments `semgrep_runs` and still spends a tool call — otherwise a broken scanner is
   free to retry until the turn budget dies.
 - **Hard budgets** on turns / tool calls / per-file bytes (`GATE_INVESTIGATOR_*`).

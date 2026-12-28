@@ -147,7 +147,7 @@ non-reproducible.
 | Run span opened in the background task | `src/gate/api/routes.py:79` (`_spawn`) |
 | Lifespan init + drain-then-flush teardown | `src/gate/api/app.py:63`, `:73` |
 | LLM spans + token capture | `src/gate/llm/models.py:108`, `:133` |
-| Investigator run / turn / tool spans | `src/gate/agents/investigator.py:330`, `:403`, `:113` |
+| Investigator run / turn / tool spans | `src/gate/agents/investigator.py`: `run_investigation`, `_run_investigation`, `tool_span` |
 | Log correlation processor | `src/gate/logging.py:34` |
 | Tests (in-memory exporter) | `tests/unit/test_tracing.py` |
 | Dev-time backend | `docker-compose.langfuse.yml` |
@@ -371,7 +371,7 @@ checkpointed state.
 
 #### The one case where `context=` is not a repair
 
-`gate.investigator.run` (`agents/investigator.py:330`) passes `run_context(state.thread_id)` too —
+`gate.investigator.run` (`run_investigation`) passes `run_context(state.thread_id)` too —
 but here **the ambient parent is intact**. `run_investigation` is called from the `investigate`
 node, on that node's own task, inside the node span's `with` block, so ambient context would name
 `gate.node.investigate`. Passing the run context deliberately overrides that:
