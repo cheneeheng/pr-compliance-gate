@@ -203,9 +203,23 @@ _NO_HEADER = "(text before the first file)"
 
 
 def _section_name(section: str) -> str | None:
-    """The file a diff section is about, or None for text before the first header."""
-    header = re.match(r'diff --git "?a/.+ "?b/(.+?)"?$', section, re.MULTILINE)
-    return header.group(1) if header else None
+    """The file a diff section is about, by its new name, or None for text before the first header.
+
+    Both names in a header are the same unless a line below it gives the new one, and that is what
+    tells them apart in a name with spaces.
+    """
+    if not section.startswith("diff --git "):
+        return None
+    header = section.partition("\n")[0]
+    name = re.search(r'^(?:rename|copy) to ("?)(.+)\1$', section, re.MULTILINE) or re.match(
+        r'diff --git ("?)a/(.+)\1 \1b/\2\1$', header
+    )
+    if name is None:
+        return header
+    if not name[1]:
+        return name[2]
+    # Git quotes an unusual name like a C string, with one octal escape per byte.
+    return name[2].encode().decode("unicode_escape").encode("latin-1").decode(errors="replace")
 
 
 def _sections(diff: str) -> list[str]:
@@ -250,8 +264,7 @@ def cut_files(diff: str, files_changed: list[str], max_chars: int) -> list[str]:
     """The changed files that :func:`truncate_diff_by_file` does not show whole.
 
     ``files_changed`` finds a file that the source lists and the diff does not hold at all, whatever
-    left it out. It counts only when the diff has fewer files than the list, because git quotes
-    unusual names and the two spellings then differ.
+    left it out.
     """
     shown = truncate_diff_by_file(diff, max_chars)
     sections = _sections(diff)
@@ -261,9 +274,7 @@ def cut_files(diff: str, files_changed: list[str], max_chars: int) -> list[str]:
         for name, section in zip(names, sections, strict=True)
         if section not in shown or _CUT_MARKER.search(section)
     ]
-    if sum(s.startswith("diff --git ") for s in sections) < len(files_changed):
-        cut += [f for f in files_changed if f not in names]
-    return cut
+    return cut + [f for f in files_changed if f not in names]
 
 
 # How git shows a file it takes for binary. One line in .gitattributes makes it do so for any file.

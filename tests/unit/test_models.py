@@ -113,8 +113,28 @@ _HUGE = "diff --git a/big.py b/big.py\n" + "+line\n" * 400
         # Cut before the graph saw it: the list of files still knows.
         (truncate_diff_by_file(_SMALL + _BIG, 100), ["small.py", "big.py"], ["big.py"]),
         (truncate_diff_by_file(_BIG, 100), ["big.py"], ["big.py"]),
-        # Git quotes this name, the list does not. Nothing is missing.
+        # As many files in the diff as in the list, but not the same ones.
+        (_SMALL + _BIG, ["small.py", "auth.py"], ["auth.py"]),
+        # Git quotes these names, the list does not. Nothing is missing.
         ('diff --git "a/\\303\\251.py" "b/\\303\\251.py"\n+x\n', ["é.py"], []),
+        ('diff --git "a/q\\"\\\\\\t.py" "b/q\\"\\\\\\t.py"\n+x\n', ['q"\\\t.py'], []),
+        # A name that holds the text between the two names of a header.
+        ("diff --git a/x b/y.txt b/x b/y.txt\n+x\n", ["x b/y.txt"], []),
+        # Two names and no rename: nobody can say which file it is, so it does not count as shown.
+        ("diff --git a/x b/y\n+x\n", ["y"], ["y"]),
+        # The list has only the new name of a renamed file.
+        (
+            "diff --git a/old.txt b/new b/n.txt\nsimilarity index 100%\n"
+            "rename from old.txt\nrename to new b/n.txt\n",
+            ["new b/n.txt"],
+            [],
+        ),
+        (
+            'diff --git a/old.txt "b/\\303\\251.txt"\nsimilarity index 100%\n'
+            'rename from old.txt\nrename to "\\303\\251.txt"\n',
+            ["é.txt"],
+            [],
+        ),
     ],
 )
 def test_cut_files_names_every_file_that_is_not_shown_whole(
