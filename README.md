@@ -126,10 +126,10 @@ Every node checkpoints to SQLite, so the human gate can hold a review across a r
 
 Plain code works out the result of each rule, never a model. A rule is `passed` only when a specialist
 had it in its prompt, saw the whole change and raised no concern or only a note. It is `undecided` when
-the diff was cut for size, a specialist ran out of time, gave no complete answer or cited a rule it was not given, a question is
+the diff was cut for size or does not show the content of a changed file, a specialist ran out of time, gave no complete answer or cited a rule it was not given, a question is
 still open, an investigation failed, or the static scan contradicts. Only a review with no `broken` and
-no `undecided` rule is approved without a person. One limit: a changed file that the diff shows only as
-`Binary files ... differ` is not seen by any model and does not make a rule `undecided`.
+no `undecided` rule is approved without a person. A pull request with a changed
+image therefore waits for a person, because its diff only says `Binary files ... differ`.
 
 The **intake short-circuit** is the one edge that exists purely to save money: when the adapter
 could not load a PR at all — the diff is missing, so the outcome is already decided — the review
@@ -185,7 +185,7 @@ All configuration is env-driven (see `.env.example`). Notable knobs:
 |---|---|
 | `GATE_RISK_THRESHOLD` / high bound (75) | the low/medium/high split of the risk score, a label that decides nothing |
 | `GATE_MAX_CYCLES` | total investigations per review (machine + human `request_info` share it) |
-| `GATE_SPECIALIST_TIMEOUT_S` | per-specialist timeout; on timeout the review escalates, never hangs |
+| `GATE_SPECIALIST_TIMEOUT_S` | time limit of each model call the gate makes itself, retries included; a specialist that reaches it escalates the review |
 | `GATE_INVESTIGATOR_MAX_TURNS` / `_MAX_TOOL_CALLS` / `_MAX_FILE_CHARS` | investigator hard budgets |
 | `GATE_MODEL_*` | model per tier (Haiku for classification and risk, Sonnet for specialists/investigator) |
 | `GATE_MODEL_*_EFFORT` | reasoning effort (`low`…`max`) for that tier's model; never sent to Haiku |

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from gate.config import Settings, get_settings
 from gate.graph.state import EscalationRecord, ReviewState, RiskAssessment, RiskLevel
-from gate.llm.models import classifier_model, cut_files, structured_call, truncate_diff_by_file
+from gate.llm.models import classifier_model, structured_call, truncate_diff_by_file, unseen_part
 from gate.llm.prompts import RISK_SYSTEM, untrusted
 from gate.logging import get_logger
 
@@ -45,11 +45,7 @@ async def risk_score(state: ReviewState) -> dict[str, object]:
     assessment.model_used = settings.gate_model_classifier
     log.debug("risk_scored", pr_id=state.pr_id, score=assessment.score, level=assessment.level)
     update: dict[str, object] = {"risk": assessment}
-    cut = cut_files(state.diff, state.files_changed, settings.gate_max_diff_chars)
-    if cut:
-        update["escalation"] = EscalationRecord(
-            reason="diff_truncated",
-            detail=f"the models did not see the whole diff (GATE_MAX_DIFF_CHARS="
-            f"{settings.gate_max_diff_chars}), cut or missing: {', '.join(cut)}",
-        )
+    unseen = unseen_part(state.diff, state.files_changed, settings.gate_max_diff_chars)
+    if unseen:
+        update["escalation"] = EscalationRecord(reason="diff_truncated", detail=unseen)
     return update

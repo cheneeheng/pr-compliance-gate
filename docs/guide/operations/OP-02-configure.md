@@ -109,7 +109,7 @@ re-prompting a model.
 | Var | Default | Effect |
 |---|---|---|
 | `GATE_MAX_CYCLES` | `2` | Total investigations per review. Automatic investigations and reviewer **Request more info** actions share this budget. When it is exhausted with open questions remaining, the review escalates with reason `max_cycles`. |
-| `GATE_SPECIALIST_TIMEOUT_S` | `450` | Per-specialist wall-clock budget. The default leaves time for the longest answer a model may write, thinking included. Most answers are far shorter. On timeout the review escalates with reason `timeout` — it never hangs. |
+| `GATE_SPECIALIST_TIMEOUT_S` | `450` | Wall-clock budget of each specialist and of each other model call the gate makes itself, retries included. The investigator's tool loop has its own budgets below. The default leaves time for the longest answer a model may write, thinking included. Most answers are far shorter. A specialist that reaches it escalates the review with reason `timeout`. In classification or risk score the review fails with the cause, and in the investigator's closing answer the investigation counts as failed. |
 | `GATE_MAX_DIFF_CHARS` | `20000` | Diff text is truncated to this length before being sent to a model. A review whose diff was cut always goes to a person, with reason `diff_truncated` and the names of the files. Raising it costs more tokens per call; lowering it sends more reviews to a person. |
 
 ## Investigator sub-agent budgets

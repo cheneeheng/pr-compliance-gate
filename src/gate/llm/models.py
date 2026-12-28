@@ -8,6 +8,7 @@ and no node ever constructs raw messages itself.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any, Literal
 
@@ -45,8 +46,8 @@ def effort_for(model_id: str, effort: ModelEffort) -> ModelEffort | None:
 
 
 # Thinking counts against this limit, so it is far above what an answer needs. Only what a model
-# writes is paid for. At the client's estimate of 128,000 tokens an hour it takes 450 s, which must
-# stay under GATE_SPECIALIST_TIMEOUT_S and under the 600 s the client allows without streaming.
+# writes is paid for. At the Anthropic SDK's estimate of 128,000 tokens an hour it takes 450 s.
+# That must fit in GATE_SPECIALIST_TIMEOUT_S, the limit `structured_call` sets on every call.
 _MAX_TOKENS = 16_000
 
 
@@ -60,6 +61,7 @@ def _chat(model_id: str, settings: Settings, *, effort: ModelEffort) -> ChatAnth
         temperature=None if resolved else 0.0,
         max_tokens=_MAX_TOKENS,
         reasoning_effort=resolved,
+        # The client's own limit starts again with each retry. `structured_call` has one for all.
         timeout=None,
         stop=None,
     )
@@ -117,7 +119,10 @@ async def structured_call[T: BaseModel](
 
     Raises ``IncompleteAnswerError`` when the model stopped early, such as at ``max_tokens``. The
     parser repairs cut JSON, so a list of findings could lose its end and still be valid.
+
+    Raises ``TimeoutError`` after ``GATE_SPECIALIST_TIMEOUT_S``, the client's retries included.
     """
+    limit_s = get_settings().gate_specialist_timeout_s
     method: Literal["function_calling", "json_schema"] = (
         "json_schema" if model.reasoning_effort else "function_calling"
     )
@@ -140,10 +145,16 @@ async def structured_call[T: BaseModel](
         },
     ) as span:
         try:
-            result = await structured.ainvoke(
-                [SystemMessage(content=system), HumanMessage(content=user)],
-                config={"callbacks": [usage]},
-            )
+            async with asyncio.timeout(limit_s):
+                result = await structured.ainvoke(
+                    [SystemMessage(content=system), HumanMessage(content=user)],
+                    config={"callbacks": [usage]},
+                )
+        except TimeoutError as exc:
+            raise TimeoutError(
+                f"{model.model} gave no {schema.__name__.strip('_')} answer within {limit_s:.0f}s "
+                "(GATE_SPECIALIST_TIMEOUT_S)"
+            ) from exc
         finally:
             # Also when the parser failed: a cut answer is its usual cause, and the one to report.
             _record_usage(span, model.model, usage)
@@ -201,14 +212,36 @@ def truncate_diff(diff: str, max_chars: int) -> str:
     return f"{diff[:half]}\n[... truncated {dropped} chars ...]\n{diff[-half:]}"
 
 
+_NO_HEADER = "(text before the first file)"
+
+
 def _section_name(section: str) -> str | None:
-    """The file a diff section is about, or None for text before the first header."""
-    header = re.match(r'diff --git "?a/.+ "?b/(.+?)"?$', section, re.MULTILINE)
-    return header.group(1) if header else None
+    """The file a diff section is about, by its new name, or None for text before the first header.
+
+    Both names in a header are the same unless a line below it gives the new one, and that is what
+    tells them apart in a name with spaces.
+    """
+    if not section.startswith("diff --git "):
+        return None
+    header = section.partition("\n")[0]
+    name = re.search(r'^(?:rename|copy) to ("?)(.+)\1$', section, re.MULTILINE) or re.match(
+        r'diff --git ("?)a/(.+)\1 \1b/\2\1$', header
+    )
+    if name is None:
+        return header
+    if not name[1]:
+        return name[2]
+    # Git quotes an unusual name like a C string, with one octal escape per byte.
+    return name[2].encode().decode("unicode_escape").encode("latin-1").decode(errors="replace")
 
 
 def _sections(diff: str) -> list[str]:
     return [s for s in re.split(r"(?m)^(?=diff --git )", diff) if s]
+
+
+def changed_files(diff: str) -> list[str]:
+    """The files a diff is about, by their new names."""
+    return [name for s in _sections(diff) if (name := _section_name(s)) is not None]
 
 
 def truncate_diff_by_file(diff: str, max_chars: int) -> str:
@@ -249,17 +282,41 @@ def cut_files(diff: str, files_changed: list[str], max_chars: int) -> list[str]:
     """The changed files that :func:`truncate_diff_by_file` does not show whole.
 
     ``files_changed`` finds a file that the source lists and the diff does not hold at all, whatever
-    left it out. It counts only when the diff has fewer files than the list, because git quotes
-    unusual names and the two spellings then differ.
+    left it out.
     """
     shown = truncate_diff_by_file(diff, max_chars)
     sections = _sections(diff)
-    names = [_section_name(s) or "(text before the first file)" for s in sections]
+    names = [_section_name(s) or _NO_HEADER for s in sections]
     cut = [
         name
         for name, section in zip(names, sections, strict=True)
         if section not in shown or _CUT_MARKER.search(section)
     ]
-    if sum(s.startswith("diff --git ") for s in sections) < len(files_changed):
-        cut += [f for f in files_changed if f not in names]
-    return cut
+    return cut + [f for f in files_changed if f not in names]
+
+
+# What stands in a diff in place of a file's content. Lines of a real hunk start with ' ', '+' or
+# '-', so a file can fake only the last of these, and that sends the review to a person.
+_NOT_SHOWN = re.compile(
+    # A binary file. One line in .gitattributes makes git take any file for one.
+    r"^(?:Binary files |GIT binary patch"
+    # A submodule: only the id of a commit in another repository.
+    r"|(?:index|new file mode|deleted file mode) (?:\S+ )?160000$"
+    # A Git LFS pointer. The id changes with the content, whatever else is in the pointer.
+    r"|[+-]oid sha256:)",
+    re.MULTILINE,
+)
+
+
+def unseen_part(diff: str, files_changed: list[str], max_chars: int) -> str:
+    """What the models do not see of the change, with the names of the files, or an empty string."""
+    parts = []
+    if cut := cut_files(diff, files_changed, max_chars):
+        parts.append(
+            f"the models did not see the whole diff (GATE_MAX_DIFF_CHARS={max_chars}), "
+            f"cut or missing: {', '.join(cut)}"
+        )
+    hidden = [_section_name(s) or _NO_HEADER for s in _sections(diff) if _NOT_SHOWN.search(s)]
+    if hidden:
+        parts.append(f"the diff does not show the content of: {', '.join(hidden)}")
+    return "; ".join(parts)
