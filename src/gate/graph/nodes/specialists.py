@@ -26,7 +26,7 @@ from gate.graph.state import (
     SpecialistCheck,
     Specialty,
 )
-from gate.llm.models import cut_files, specialist_model, structured_call, truncate_diff_by_file
+from gate.llm.models import specialist_model, structured_call, truncate_diff_by_file, unseen_part
 from gate.llm.prompts import specialist_system, untrusted
 from gate.logging import get_logger
 
@@ -58,8 +58,7 @@ def _unseen(state: ReviewState, settings: Settings) -> str:
     """Why the prompt does not hold the whole change, or an empty string."""
     if state.escalation is not None and state.escalation.reason in NEVER_LOADED:
         return "the pull request never loaded"
-    cut = cut_files(state.diff, state.files_changed, settings.gate_max_diff_chars)
-    return f"the specialist did not see {len(cut)} changed file(s) whole" if cut else ""
+    return unseen_part(state.diff, state.files_changed, settings.gate_max_diff_chars)
 
 
 async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str, object]:

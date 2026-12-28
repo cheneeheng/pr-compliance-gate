@@ -126,10 +126,10 @@ Every node checkpoints to SQLite, so the human gate can hold a review across a r
 
 Plain code works out the result of each rule, never a model. A rule is `passed` only when a specialist
 had it in its prompt, saw the whole change and raised no concern or only a note. It is `undecided` when
-the diff was cut for size, a specialist ran out of time, gave no complete answer or cited a rule it was not given, a question is
+the diff was cut for size or does not show the content of a changed file, a specialist ran out of time, gave no complete answer or cited a rule it was not given, a question is
 still open, an investigation failed, or the static scan contradicts. Only a review with no `broken` and
-no `undecided` rule is approved without a person. One limit: a changed file that the diff shows only as
-`Binary files ... differ` is not seen by any model and does not make a rule `undecided`.
+no `undecided` rule is approved without a person. A pull request with a changed
+image therefore waits for a person, because its diff only says `Binary files ... differ`.
 
 The **intake short-circuit** is the one edge that exists purely to save money: when the adapter
 could not load a PR at all — the diff is missing, so the outcome is already decided — the review

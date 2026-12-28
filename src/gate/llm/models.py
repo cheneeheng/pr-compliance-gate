@@ -199,6 +199,9 @@ def truncate_diff(diff: str, max_chars: int) -> str:
     return f"{diff[:half]}\n[... truncated {dropped} chars ...]\n{diff[-half:]}"
 
 
+_NO_HEADER = "(text before the first file)"
+
+
 def _section_name(section: str) -> str | None:
     """The file a diff section is about, or None for text before the first header."""
     header = re.match(r'diff --git "?a/.+ "?b/(.+?)"?$', section, re.MULTILINE)
@@ -252,7 +255,7 @@ def cut_files(diff: str, files_changed: list[str], max_chars: int) -> list[str]:
     """
     shown = truncate_diff_by_file(diff, max_chars)
     sections = _sections(diff)
-    names = [_section_name(s) or "(text before the first file)" for s in sections]
+    names = [_section_name(s) or _NO_HEADER for s in sections]
     cut = [
         name
         for name, section in zip(names, sections, strict=True)
@@ -261,3 +264,22 @@ def cut_files(diff: str, files_changed: list[str], max_chars: int) -> list[str]:
     if sum(s.startswith("diff --git ") for s in sections) < len(files_changed):
         cut += [f for f in files_changed if f not in names]
     return cut
+
+
+# How git shows a file it takes for binary. One line in .gitattributes makes it do so for any file.
+# Lines of a real hunk start with ' ', '+' or '-'.
+_NOT_SHOWN = re.compile(r"^(?:Binary files |GIT binary patch)", re.MULTILINE)
+
+
+def unseen_part(diff: str, files_changed: list[str], max_chars: int) -> str:
+    """What the models do not see of the change, with the names of the files, or an empty string."""
+    parts = []
+    if cut := cut_files(diff, files_changed, max_chars):
+        parts.append(
+            f"the models did not see the whole diff (GATE_MAX_DIFF_CHARS={max_chars}), "
+            f"cut or missing: {', '.join(cut)}"
+        )
+    hidden = [_section_name(s) or _NO_HEADER for s in _sections(diff) if _NOT_SHOWN.search(s)]
+    if hidden:
+        parts.append(f"the diff does not show the content of: {', '.join(hidden)}")
+    return "; ".join(parts)

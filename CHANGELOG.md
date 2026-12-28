@@ -62,6 +62,9 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - After **Request more info** the review always returns to that person. A clean second pass used to end
   as `rejected`.
 - A specialist that reports nothing in a later pass clears its earlier findings.
+- A changed file whose content the diff does not show, such as an image or a file that `.gitattributes`
+  marks `-diff`, no longer counts as seen. Every rule without a `block` finding is `undecided`, and the
+  pull request goes to a person with the names of the files (`diff_truncated`).
 - When both specialists escalate, the escalation text names both causes.
 - A model answer that was cut off at its output limit, or refused, no longer counts as complete. Before,
   a cut list of findings could lose its end without stopping an approval. The rules of that specialist

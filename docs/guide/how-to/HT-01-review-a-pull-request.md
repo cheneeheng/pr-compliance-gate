@@ -70,7 +70,7 @@ One `broken` or `undecided` rule is enough to send the review to a person. While
 panel says **Not final**, and a rule that no specialist has checked yet reads `undecided`.
 
 A changed file that the diff shows only as `Binary files ... differ`, such as an image, is seen by no
-model and does not make a rule `undecided`. Look at such files yourself.
+model, so every rule without a `block` finding is `undecided`. The reason names the files. Look at them yourself.
 
 ### Classification
 
@@ -134,8 +134,8 @@ Present only when the review was escalated. The reason is one of:
 - `incomplete_answer` — a specialist's model reached its output limit or refused to answer.
 - `max_cycles` — questions remained after the investigation budget was spent.
 - `disagreement` — the two specialists rated the same policy differently.
-- `diff_truncated` — the diff is longer than `GATE_MAX_DIFF_CHARS`. The text names the files that the
-  models did not see whole.
+- `diff_truncated` — the diff is longer than `GATE_MAX_DIFF_CHARS`, or it does not show the content of
+  a changed file, such as an image. The text says which and names the files.
 - `unknown_policy` — a specialist cited a rule it was not given.
 - `investigation_failed` — the investigation broke off, so its questions are still open.
 - `static_block` — the static scan found a match at level `block`.

@@ -55,7 +55,7 @@ class EscalationReason(StrEnum):
     # short-circuit rather than by reconcile (which only runs after the specialists).
     pr_too_large = "pr_too_large"
     source_unavailable = "source_unavailable"
-    # Raised by risk_score.
+    # Raised by risk_score, also for a file whose content the diff does not show.
     diff_truncated = "diff_truncated"
     # A specialist cited a rule it was not given, so its judgement rests on nothing.
     unknown_policy = "unknown_policy"
