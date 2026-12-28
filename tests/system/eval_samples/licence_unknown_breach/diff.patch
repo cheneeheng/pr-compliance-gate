@@ -1,0 +1,30 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index fd66fa2..0e47d81 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -8,6 +8,7 @@ dependencies = [
+     "httpx>=0.27",
+     "sqlalchemy>=2.0",
+     "cryptography>=43.0",
++    "quickgrid-tables>=1.4",
+ ]
+ 
+ [project.optional-dependencies]
+diff --git a/src/acme/order_grid.py b/src/acme/order_grid.py
+new file mode 100644
+index 0000000..f721756
+--- /dev/null
++++ b/src/acme/order_grid.py
+@@ -0,0 +1,12 @@
++"""The order list as text columns, for the nightly mail to the warehouse."""
++
++from quickgrid_tables import Grid
++
++from acme.models import Order
++
++
++def order_grid(orders: list[Order]) -> str:
++    grid = Grid(columns=["Order", "Status", "Total"])
++    for order in orders:
++        grid.add(order.public_id, order.status, f"{order.total_cents / 100:.2f}")
++    return grid.as_text()

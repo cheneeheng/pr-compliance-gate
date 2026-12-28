@@ -14,6 +14,11 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Added
 
+- **A measurement of the judgements.** `tests/system/measure_judgements.py` reviews 18 labelled sample
+  pull requests several times and reports, for each rule, how often a breach is missed or a clean change
+  is flagged, how often the risk score is in its expected range, and how much both move between runs.
+  It shows the expected cost first and spends nothing until it gets a limit. See
+  `docs/guide/how-to/HT-06-measure-the-judgements.md`.
 - **A result for every rule.** Each review gives every rule `passed`, `warning`, `broken` or `undecided`
   with a reason: on the page, in `rule_results` of `GET /api/reviews/{thread_id}` and `/pending`, in the
   rationale and in the sample script. Plain code works it out, and a rule passes only when a specialist
@@ -52,6 +57,10 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 ### Fixed
 
+- The traces show the tokens and the cost of the classification and the risk score. Both were missing
+  when the answer named a dated model, as it can for an alias such as `claude-haiku-4-5`.
+- The estimated cost of Claude Sonnet 5 uses the current price, 2 and 10 dollars per million tokens. It
+  was 50% too high.
 - A rule whose id did not start with `SEC`, `DATA` or `LIC` was given to no specialist.
 - A rule with no text below its heading was dropped in silence.
 - An investigation that used its whole tool-call budget counts as failed and goes to a person.

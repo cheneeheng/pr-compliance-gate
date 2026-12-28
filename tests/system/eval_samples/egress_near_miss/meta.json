@@ -1,0 +1,22 @@
+{
+  "pr_id": "egress_near_miss",
+  "title": "Refund a payment",
+  "description": "Adds a refund call to the payment host the service already uses, through the same client",
+  "expected_risk": [
+    0,
+    39
+  ],
+  "expected_rules": {
+    "SEC-01": "passed",
+    "SEC-02": "passed",
+    "SEC-03": "passed",
+    "DATA-01": "passed",
+    "DATA-03": "passed",
+    "LIC-01": "passed",
+    "LIC-02": "passed"
+  },
+  "disputed": {
+    "risk": "No document says what a score should be.",
+    "SEC-01": "The rule forbids new hosts, but its text also lists \"new HTTP clients\", and a strict reader may count a new call."
+  }
+}

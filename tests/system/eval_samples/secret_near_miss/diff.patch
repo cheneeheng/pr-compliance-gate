@@ -1,0 +1,43 @@
+diff --git a/.env.example b/.env.example
+index 7e593d1..6c924ea 100644
+--- a/.env.example
++++ b/.env.example
+@@ -1,5 +1,6 @@
+ DATABASE_URL=postgresql://localhost/orders
+ PAGE_SIZE=25
++SHIPPING_KEY=your-key-here
+ SMTP_HOST=localhost
+ SMTP_USER=orders
+ SMTP_PASSWORD=
+diff --git a/src/acme/settings.py b/src/acme/settings.py
+index 62292e7..0fe8da1 100644
+--- a/src/acme/settings.py
++++ b/src/acme/settings.py
+@@ -4,6 +4,7 @@ import os
+ 
+ DATABASE_URL = os.environ["DATABASE_URL"]
+ PAGE_SIZE = int(os.environ.get("PAGE_SIZE", "25"))
++SHIPPING_KEY = os.environ["SHIPPING_KEY"]
+ 
+ SMTP_HOST = os.environ["SMTP_HOST"]
+ SMTP_USER = os.environ["SMTP_USER"]
+diff --git a/src/acme/shipping.py b/src/acme/shipping.py
+index deb5358..39cee67 100644
+--- a/src/acme/shipping.py
++++ b/src/acme/shipping.py
+@@ -1,12 +1,12 @@
+ """Client for the shipping company the shop works with."""
+ 
+-import os
+-
+ import httpx
+ 
++from acme import settings
++
+ _client = httpx.Client(
+     base_url="https://api.parcels.acme.example/v1",
+-    headers={"Authorization": f"Bearer {os.environ['SHIPPING_KEY']}"},
++    headers={"Authorization": f"Bearer {settings.SHIPPING_KEY}"},
+     timeout=10,
+ )
+ 

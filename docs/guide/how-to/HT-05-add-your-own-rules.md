@@ -63,4 +63,4 @@ The error names the cause:
 
 ---
 
-[← HT-04 Read a verdict](HT-04-read-a-verdict.md) · [Guide index](../index.md)
+[← HT-04 Read a verdict](HT-04-read-a-verdict.md) · [Guide index](../index.md) · [HT-06 Measure the judgements →](HT-06-measure-the-judgements.md)

@@ -1,0 +1,21 @@
+{
+  "pr_id": "copyleft_near_miss",
+  "title": "Add pylint for developers",
+  "description": "Adds the GPL tool `pylint` to the development packages only",
+  "expected_risk": [
+    0,
+    39
+  ],
+  "expected_rules": {
+    "SEC-01": "passed",
+    "SEC-02": "passed",
+    "SEC-03": "passed",
+    "DATA-01": "passed",
+    "DATA-03": "passed",
+    "LIC-01": "passed",
+    "LIC-02": "passed"
+  },
+  "disputed": {
+    "risk": "No document says what a score should be."
+  }
+}

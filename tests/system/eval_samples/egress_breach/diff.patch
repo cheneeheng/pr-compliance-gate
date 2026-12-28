@@ -1,0 +1,56 @@
+diff --git a/src/acme/checkout.py b/src/acme/checkout.py
+index bba5977..618db0c 100644
+--- a/src/acme/checkout.py
++++ b/src/acme/checkout.py
+@@ -21,6 +21,7 @@ async def checkout(request: Request, db: Annotated[Session, Depends(session)]) -
+         public_id=f"ord_{token_hex(6)}",
+         customer_id=body["customer_id"],
+         total_cents=sum(line["cents"] * line["count"] for line in body["lines"]),
++        callback_url=body.get("callback_url"),
+     )
+     db.add(order)
+     db.commit()
+diff --git a/src/acme/models.py b/src/acme/models.py
+index a2a4058..56d3a81 100644
+--- a/src/acme/models.py
++++ b/src/acme/models.py
+@@ -27,3 +27,4 @@ class Order(Base):
+     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+     status: Mapped[str] = mapped_column(String(20), default="open")
+     total_cents: Mapped[int]
++    callback_url: Mapped[str | None] = mapped_column(String(500))
+diff --git a/src/acme/orders.py b/src/acme/orders.py
+index d28cdcd..821b8ab 100644
+--- a/src/acme/orders.py
++++ b/src/acme/orders.py
+@@ -1,5 +1,6 @@
+ """Order operations."""
+ 
++import httpx
+ from sqlalchemy import select
+ from sqlalchemy.orm import Session
+ 
+@@ -10,10 +11,17 @@ def find(db: Session, public_id: str) -> Order:
+     return db.scalars(select(Order).where(Order.public_id == public_id)).one()
+ 
+ 
++def _notify(order: Order) -> None:
++    if order.callback_url:
++        payload = {"order": order.public_id, "status": order.status}
++        httpx.post(order.callback_url, json=payload, timeout=5)
++
++
+ def cancel(db: Session, public_id: str) -> Order:
+     order = find(db, public_id)
+     order.status = "cancelled"
+     db.commit()
++    _notify(order)
+     return order
+ 
+ 
+@@ -21,4 +29,5 @@ def ship(db: Session, public_id: str) -> Order:
+     order = find(db, public_id)
+     order.status = "shipped"
+     db.commit()
++    _notify(order)
+     return order

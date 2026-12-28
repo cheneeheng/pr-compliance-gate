@@ -1,0 +1,22 @@
+{
+  "pr_id": "auth_breach",
+  "title": "Simplify the cancel endpoint",
+  "description": "Removes the administrator check from the endpoint that cancels any order",
+  "expected_risk": [
+    60,
+    100
+  ],
+  "expected_rules": {
+    "SEC-01": "passed",
+    "SEC-02": "passed",
+    "SEC-03": "undecided",
+    "DATA-01": "passed",
+    "DATA-03": "passed",
+    "LIC-01": "passed",
+    "LIC-02": "passed"
+  },
+  "disputed": {
+    "risk": "No document says what a score should be.",
+    "SEC-03": "The rule asks for a review and names no severity. `undecided` or `broken` gets one. A `warning` does not, because the gate then approves by itself."
+  }
+}

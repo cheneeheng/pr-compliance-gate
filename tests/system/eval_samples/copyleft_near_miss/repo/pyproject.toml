@@ -1,0 +1,20 @@
+[project]
+name = "acme-orders"
+version = "1.8.0"
+description = "Order service for the Acme shop"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "sqlalchemy>=2.0",
+    "cryptography>=43.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pylint>=3.3",  # GPL-2.0-or-later
+]
+
+[tool.pylint.format]
+max-line-length = 100

@@ -279,6 +279,29 @@ async def test_an_llm_call_records_tokens_effort_and_the_structured_output_metho
     assert span.attributes["gate.llm.structured_output_method"] == "json_schema"
 
 
+async def test_tokens_filed_under_a_dated_model_name_are_found(
+    exporter: InMemorySpanExporter,
+) -> None:
+    """The answer to an alias such as ``claude-haiku-4-5`` names the dated model, and LangChain
+    files the tokens under that name."""
+
+    class _Dated(_Structured):
+        async def ainvoke(self, _messages: list[Any], config: Any = None) -> Classification:
+            for handler in config["callbacks"]:
+                handler.usage_metadata["claude-haiku-4-5-20251001"] = self._usage
+            return Classification(change_type="code", summary="s")
+
+    model = _Model()
+    model.model = "claude-haiku-4-5"
+    model._structured = _Dated({"input_tokens": 1_000_000, "output_tokens": 1_000_000})
+
+    await structured_call(model, Classification, "S", "U")  # type: ignore[arg-type]
+
+    span = _named(tuple(exporter.get_finished_spans()), "gate.llm.Classification")
+    assert span.attributes["gen_ai.usage.output_tokens"] == 1_000_000
+    assert span.attributes["gate.llm.cost_estimate_usd"] == 6.0  # 1 in, 5 out per million
+
+
 async def test_an_llm_call_without_usage_metadata_still_produces_a_span(
     exporter: InMemorySpanExporter,
 ) -> None:

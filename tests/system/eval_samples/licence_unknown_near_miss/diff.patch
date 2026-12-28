@@ -1,0 +1,32 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index fd66fa2..8bff9ed 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -8,6 +8,7 @@ dependencies = [
+     "httpx>=0.27",
+     "sqlalchemy>=2.0",
+     "cryptography>=43.0",
++    "attrs>=24.2",  # MIT
+ ]
+ 
+ [project.optional-dependencies]
+diff --git a/src/acme/basket.py b/src/acme/basket.py
+new file mode 100644
+index 0000000..a8fe303
+--- /dev/null
++++ b/src/acme/basket.py
+@@ -0,0 +1,14 @@
++"""Basket lines, checked when they are created."""
++
++from attrs import field, frozen, validators
++
++
++@frozen
++class Line:
++    article: str
++    cents: int = field(validator=validators.ge(0))
++    count: int = field(validator=validators.ge(1))
++
++
++def total(lines: list[Line]) -> int:
++    return sum(line.cents * line.count for line in lines)

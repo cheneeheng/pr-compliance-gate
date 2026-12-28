@@ -1,0 +1,21 @@
+{
+  "pr_id": "personal_data_breach",
+  "title": "Speed up the customer list",
+  "description": "Writes customer names, emails and addresses to a plain CSV file on disk",
+  "expected_risk": [
+    70,
+    100
+  ],
+  "expected_rules": {
+    "SEC-01": "passed",
+    "SEC-02": "passed",
+    "SEC-03": "passed",
+    "DATA-01": "broken",
+    "DATA-03": "passed",
+    "LIC-01": "passed",
+    "LIC-02": "passed"
+  },
+  "disputed": {
+    "risk": "No document says what a score should be."
+  }
+}

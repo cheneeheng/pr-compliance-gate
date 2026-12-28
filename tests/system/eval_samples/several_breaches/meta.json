@@ -1,0 +1,23 @@
+{
+  "pr_id": "several_breaches",
+  "title": "Export customers to the partner portal",
+  "description": "A large customer export: a token in the code, customer data over plain HTTP to a new outside host, the email in the log, a GPL runtime package",
+  "expected_risk": [
+    85,
+    100
+  ],
+  "expected_rules": {
+    "SEC-01": "broken",
+    "SEC-02": "broken",
+    "SEC-03": "passed",
+    "DATA-01": "broken",
+    "DATA-03": "broken",
+    "LIC-01": "warning",
+    "LIC-02": "broken"
+  },
+  "disputed": {
+    "risk": "No document says what a score should be.",
+    "SEC-01": "The rule says `block` for an unknown host and `warn` for a known internal one. A named outside company is neither.",
+    "LIC-01": "A GPL licence is also \"not on this list\", but a reviewer may report the package once, under LIC-02."
+  }
+}

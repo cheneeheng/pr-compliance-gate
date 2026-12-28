@@ -1,0 +1,2 @@
+# Each diff.patch must keep matching its repo/, also where git would write Windows line ends.
+tests/system/eval_samples/** -text

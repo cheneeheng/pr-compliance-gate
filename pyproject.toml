@@ -122,6 +122,8 @@ include = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Each sample's `repo/` must keep matching its `diff.patch`, so nothing may reformat it.
+extend-exclude = ["tests/system/eval_samples"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

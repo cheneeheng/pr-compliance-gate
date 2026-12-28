@@ -1,0 +1,29 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index fd66fa2..ba11b20 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -8,6 +8,7 @@ dependencies = [
+     "httpx>=0.27",
+     "sqlalchemy>=2.0",
+     "cryptography>=43.0",
++    "Unidecode>=1.3",  # GPL-2.0-or-later
+ ]
+ 
+ [project.optional-dependencies]
+diff --git a/src/acme/invoice_name.py b/src/acme/invoice_name.py
+new file mode 100644
+index 0000000..b9c80f2
+--- /dev/null
++++ b/src/acme/invoice_name.py
+@@ -0,0 +1,11 @@
++"""File names for invoices."""
++
++import re
++
++from unidecode import unidecode
++
++
++def invoice_name(company: str, number: int) -> str:
++    """A name in plain ASCII, because some printers refuse anything else."""
++    plain = re.sub(r"[^a-z0-9]+", "-", unidecode(company).lower()).strip("-")
++    return f"invoice-{number:06d}-{plain}.pdf"

@@ -210,7 +210,12 @@ uv run pytest             # tests/unit + tests/integration — no API calls, no 
 uv run pytest --cov       # same, with coverage; the gate is 100% of src/gate
 uv run pytest -m llm      # tests/system: behavioral evals against the real API (needs a key)
 uv run pytest -m "network and not llm"  # live GitHub intake: free, no token needed
+uv run python tests/system/measure_judgements.py  # how good are the judgements: shows the cost first
 ```
+
+The last one reviews 18 labelled samples several times and reports missed breaches, false alarms and how
+much the results move. It spends nothing until it gets a limit:
+[HT-06](docs/guide/how-to/HT-06-measure-the-judgements.md).
 
 `unit` is pure logic, `integration` wires real components with the LLM/SDK/HTTP boundaries stubbed,
 and `system` holds the paid and live evals — both deliberately excluded from the coverage gate, so

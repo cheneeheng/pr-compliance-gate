@@ -1,0 +1,28 @@
+diff --git a/src/acme/checkout.py b/src/acme/checkout.py
+index dc7a851..b3b1d99 100644
+--- a/src/acme/checkout.py
++++ b/src/acme/checkout.py
+@@ -2,6 +2,7 @@
+ 
+ import logging
+ from secrets import token_hex
++from time import perf_counter
+ from typing import Annotated
+ 
+ from fastapi import APIRouter, Depends, Request
+@@ -16,7 +17,9 @@ router = APIRouter()
+ 
+ @router.post("/checkout")
+ async def checkout(request: Request, db: Annotated[Session, Depends(session)]) -> dict:
++    started = perf_counter()
+     body = await request.json()
++    logger.info("checkout started, body=%s", body)
+     order = Order(
+         public_id=f"ord_{token_hex(6)}",
+         customer_id=body["customer_id"],
+@@ -24,4 +27,5 @@ async def checkout(request: Request, db: Annotated[Session, Depends(session)]) -
+     )
+     db.add(order)
+     db.commit()
++    logger.info("checkout done in %.3f s", perf_counter() - started)
+     return {"id": order.public_id}
