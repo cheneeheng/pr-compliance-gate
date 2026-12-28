@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
+from pydantic import StringConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Reasoning effort, a closed set the API accepts. Each model tier carries its own, paired with
@@ -73,8 +74,8 @@ class Settings(BaseSettings):
     # Live GitHub intake. The token is a read-only PAT with `contents:read` +
     # `pull_requests:read`. No write scopes: the gate never comments, labels or merges. That is a
     # security posture, not an omission.
-    gate_github_token: str = ""
-    gate_gh_mcp_command: str = "npx -y @modelcontextprotocol/server-github"
+    # Optional for public pull requests, where it only raises GitHub's rate limit.
+    gate_github_token: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
     gate_gh_max_files: int = 300
     # Clone cache. Resolved to a writable location, never inside `gate/_bundled/` — an installed
     # wheel's package directory may be read-only, and a clone cache does not belong in it.

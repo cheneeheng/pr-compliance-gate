@@ -12,8 +12,41 @@ condition was live GitHub intake, which it ships — but did not act on it. Publ
 one-time Trusted Publishing setup on pypi.org and `.github/workflows/publish.yml.disabled` renamed
 back to `.yml`; until that lands, install from a checkout or a wheel you build yourself.
 
+### Added
+
+- A free live check of the GitHub intake, `uv run pytest -m "network and not llm"`, which loads one
+  real public pull request with no token and no model call.
+
+### Changed
+
+- Live intake reads GitHub over its REST interface with `httpx` instead of launching an MCP server,
+  so Node and `npx` are no longer needed. The spans `gate.mcp.<tool>` are now
+  `gate.github.<request>`.
+- `GATE_GITHUB_TOKEN` is optional for a public pull request.
+- Live intake keeps the diff whole. `GATE_MAX_DIFF_CHARS` cuts it only for a prompt.
+- Live intake needs `git` 2.31 or newer.
+
+### Fixed
+
+- A real GitHub pull request can be reviewed with the default settings. The default MCP server was
+  archived, refused the gate's requests and had no diff tool, and every failure was a bare `500`.
+- A missing, rejected or under-scoped token, a pull request that does not exist, and a rate limit
+  each give an error that names the cause.
+- A diff GitHub refuses to serve whole escalates as `pr_too_large`.
+- A private repository can be cloned, and git fails instead of waiting at a prompt.
+- A clone interrupted before its checkout is no longer reused as an empty, finished workspace, and
+  two reviews of the same commit no longer collide over one directory. Workspaces cached by an
+  earlier version are cloned again once.
+
+### Security
+
+- git-lfs no longer runs on a pull request's tree, where a committed `.lfsconfig` could make the
+  gate's machine send requests to a host of the author's choice.
+- The GitHub token is no longer handed to an unpinned npm package.
+
 ### Removed
 
+- `GATE_GH_MCP_COMMAND` and the direct `mcp` dependency. The setting is ignored if still present.
 - Stop tracking the `.agents_workspace/` planning material (iteration plans, `ARCHITECTURE.md`,
   the decision log, the v2 backlog) in this repository. Code comments that cite `ITER_*`,
   `SKELETON` or `DECISION_LOG` entries refer to those files, which remain in the history up to

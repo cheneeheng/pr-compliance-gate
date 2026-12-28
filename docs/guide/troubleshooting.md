@@ -21,8 +21,9 @@ to your operator — see [`operations/OP-05-incident-runbook.md`](operations/OP-
 | Banner: `Decision failed: …` | The submission did not reach the server. | The buttons re-enable. Retry once. If it fails again, report the message. |
 | Decision buttons never appear despite `awaiting_human` | The page missed a poll. | Click **← Reviews**, then reopen the review. |
 | Findings cite no policy id, or none at all | The change's `change_type` maps to no policy file, or the corpus is thin for it. | Operator issue: check `data/policies/index.yaml`. |
-| Escalation panel reads `pr_too_large` | The pull request has more changed files than `GATE_GH_MAX_FILES`. | Deliberate: the gate refuses rather than reviewing a subset. Split the PR, or ask your operator to raise the cap. |
-| Escalation panel reads `source_unavailable` | GitHub rate-limited the fetch, or the repository could not be cloned. | Retry the review later. If it repeats, it is an operator issue. |
+| Banner: `Failed to start review: …` naming GitHub or `GATE_GITHUB_TOKEN` | GitHub refused the pull request before a review began. The message says why: not found, private, a rejected token, or a rate limit. | Check the URL; wait out a rate limit. A token problem is an operator fix. |
+| Escalation panel reads `pr_too_large` | The pull request has more changed files than `GATE_GH_MAX_FILES`, or a diff larger than GitHub serves. | Deliberate: the gate refuses rather than reviewing a subset. Split the PR, or ask your operator to raise the cap. |
+| Escalation panel reads `source_unavailable` | GitHub rate-limited the fetch or could not be reached, or the repository could not be cloned. | Retry the review later. If it repeats, it is an operator issue. |
 | Investigation shows `—` under Static analysis | Semgrep never ran on this review. | Not a failure. `no static findings` would mean it ran and found nothing. |
 | No **View trace** link on a review | Tracing is disabled, or the review predates it. | Expected when `GATE_OTEL_ENABLED=false`. |
 | Investigation summary reads `investigation inconclusive: …` | The sub-agent hit a budget ceiling or errored. | Not a crash — decide on the evidence you have, or use **Request more info** with a sharper question if budget remains. |

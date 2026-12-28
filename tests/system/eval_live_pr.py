@@ -1,7 +1,7 @@
 """Live GitHub intake against a real public PR (ITER_03_v2 §06).
 
-Marked ``network`` **and** ``llm``: it needs a `GATE_GITHUB_TOKEN`, the GitHub MCP server on
-PATH, and a live Anthropic key. Excluded from the default run so a green default suite never
+Marked ``network`` **and** ``llm``: it needs a `GATE_GITHUB_TOKEN` and a live
+Anthropic key. Excluded from the default run so a green default suite never
 depends on GitHub being up.
 
 It asserts **liveness, not correctness** — there is no ground truth for someone else's pull
@@ -24,7 +24,7 @@ from gate.config import get_settings
 from gate.graph.build import compile_graph
 from gate.graph.checkpoint import use_state_allowlist
 from gate.graph.state import initial_state
-from gate.intake.sources.github_mcp import GitHubMCPSource
+from gate.intake.sources.github import GitHubSource
 
 # A small, long-lived public PR. If it ever disappears, point this at another one — the assertion
 # is on liveness, so any real PR does.
@@ -38,7 +38,7 @@ async def test_a_real_public_pull_request_reaches_a_verdict() -> None:
     if not settings.gate_github_token:
         pytest.skip("GATE_GITHUB_TOKEN is not set")
 
-    source = GitHubMCPSource()
+    source = GitHubSource()
     ref = await source.resolve(_PUBLIC_PR)
     payload = await source.load(_PUBLIC_PR, ref)
     assert payload.escalation is None, payload.escalation

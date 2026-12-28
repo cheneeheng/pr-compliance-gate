@@ -28,7 +28,11 @@ class SourceNotFoundError(GateError):
 
 
 class SourceForbiddenError(GateError):
-    """The token lacks the scope to read this pull request. Maps to HTTP 403."""
+    """GitHub rejected the token, or it lacks the scope to read this pull request. HTTP 403."""
+
+
+class SourceUnavailableError(GateError):
+    """GitHub could not be reached, is rate limiting, or failed to answer. Worth retrying."""
 
 
 class PolicyIndexError(GateError):

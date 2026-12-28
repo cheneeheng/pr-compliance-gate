@@ -92,9 +92,9 @@ BEATS: list[Beat] = [
     Beat(
         "live",
         "https://github.com/psf/requests/pull/6710",
-        "live GitHub intake — the URL is resolved through the MCP server, the changed-file list "
-        "is paged, the repo is shallow-cloned at head_sha into the investigator's sandbox, and "
-        "the same pipeline runs on real input",
+        "live GitHub intake — the URL is resolved over GitHub's REST interface, the changed-file "
+        "list is paged, the repo is shallow-cloned at head_sha into the investigator's sandbox, "
+        "and the same pipeline runs on real input",
         [("approve", "")],
         live=True,
     ),
@@ -214,7 +214,7 @@ async def _drive(graph: Any, beat: Beat) -> tuple[str, dict[str, Any]]:
     """Run one beat to completion under its own run span. Returns (title, final state values).
 
     The adapter split is the same one the API uses: ``resolve`` is the cheap preflight (a fixture
-    directory check, or one MCP metadata round trip) and ``load`` is the slow half that fetches
+    directory check, or one GitHub metadata request) and ``load`` is the slow half that fetches
     the diff and materializes the workspace. ``load`` runs here, before ``ainvoke``, because the
     ``intake`` node fetches nothing — it only records what arrived. Kept inline rather than shared
     with ``api/routes.py`` so this file reads end to end on its own.

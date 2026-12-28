@@ -1,30 +1,31 @@
-"""Live GitHub intake against a mocked MCP client (ITER_03_v2 §04).
+"""Live GitHub intake against a stubbed HTTP transport (ITER_03_v2 §04).
 
 Explicitly a **stub suite, not record/replay**: `tests/fixtures/github/` holds payloads captured
-once by hand, replayed through a fake ``ClientSession``. No network in the default run — and
-because ``network``-marked tests do not count toward coverage, this is what satisfies
-``fail_under = 100``, not the live smoke test.
+once by hand. Only httpx's network transport is replaced, so the real client, its headers and its
+redirects are what run. No network in the default run — `tests/system/eval_github_intake.py` is
+the check that GitHub still answers the way these payloads say.
 """
 
 from __future__ import annotations
 
 import json
+import traceback
+from collections.abc import Callable
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any
 
+import httpx
 import pytest
 
-from gate.config import Settings, get_settings
-from gate.errors import InvalidPRRefError, SourceForbiddenError, SourceNotFoundError
-from gate.graph.state import PRRef
-from gate.intake.sources import github_mcp
-from gate.intake.sources.github_mcp import (
-    GitHubMCPSource,
-    RateLimitedError,
-    display_id,
-    parse_pr_url,
+from gate.config import Settings
+from gate.errors import (
+    InvalidPRRefError,
+    SourceForbiddenError,
+    SourceNotFoundError,
+    SourceUnavailableError,
 )
+from gate.graph.state import PRRef
+from gate.intake.sources import github
+from gate.intake.sources.github import GitHubSource, display_id, parse_pr_url
 from gate.intake.workspace import WorkspaceError
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "github"
@@ -32,56 +33,61 @@ _PR = json.loads((_FIXTURES / "pull_request.json").read_text(encoding="utf-8"))
 _FILE_PAGES = json.loads((_FIXTURES / "pull_request_files_pages.json").read_text(encoding="utf-8"))
 _DIFF = (_FIXTURES / "pull_request_diff.patch").read_text(encoding="utf-8")
 _URL = "https://github.com/acme/widgets/pull/42"
+_PULL = "/repos/acme/widgets/pulls/42"
 _HEAD_SHA = _PR["head"]["sha"]
+_TOKEN = "ghp_canary"
+
+Handler = Callable[[httpx.Request], httpx.Response]
 
 
-class _Block:
-    def __init__(self, text: str) -> None:
-        self.text = text
+def _github(request: httpx.Request) -> httpx.Response:
+    """GitHub as it answers when everything is fine."""
+    if request.url.path == f"{_PULL}/files":
+        page = int(request.url.params["page"])
+        return httpx.Response(200, json=_FILE_PAGES[page - 1] if page <= len(_FILE_PAGES) else [])
+    if request.url.path != _PULL:
+        return httpx.Response(404, json={"message": "Not Found"})
+    if request.headers["accept"] == "application/vnd.github.diff":
+        return httpx.Response(200, text=_DIFF)
+    return httpx.Response(200, json=_PR)
 
 
-class _Result:
-    def __init__(self, text: str, is_error: bool = False) -> None:
-        self.content = [_Block(text)]
-        self.isError = is_error
+def _install(monkeypatch: pytest.MonkeyPatch, handler: Handler) -> list[httpx.Request]:
+    """Answer every request with ``handler`` and return the list it records them in."""
+    seen: list[httpx.Request] = []
+
+    async def _handle(_self: object, request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return handler(request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", _handle)
+    return seen
 
 
-class _FakeSession:
-    """Stands in for an MCP ClientSession, replaying the captured payloads."""
+def _use(monkeypatch: pytest.MonkeyPatch, **settings: object) -> None:
+    monkeypatch.setattr(github, "get_settings", lambda: Settings(**settings))
 
-    def __init__(self, *, errors: dict[str, str] | None = None) -> None:
-        self.errors = errors or {}
-        self.calls: list[tuple[str, dict[str, Any]]] = []
 
-    async def call_tool(self, tool: str, args: dict[str, Any]) -> _Result:
-        self.calls.append((tool, args))
-        if tool in self.errors:
-            return _Result(self.errors[tool], is_error=True)
-        if tool == "get_pull_request":
-            return _Result(json.dumps(_PR))
-        if tool == "get_pull_request_files":
-            page = int(args["page"])
-            batch = _FILE_PAGES[page - 1] if page <= len(_FILE_PAGES) else []
-            return _Result(json.dumps(batch))
-        return _Result(_DIFF)  # get_pull_request_diff returns a patch, not JSON
+@pytest.fixture(autouse=True)
+def token(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use(monkeypatch, gate_github_token=_TOKEN)
 
 
 @pytest.fixture
-def session(monkeypatch: pytest.MonkeyPatch) -> _FakeSession:
-    """Wire the fake session in place of a real stdio MCP subprocess."""
-    fake = _FakeSession()
-    _install(monkeypatch, fake)
-    return fake
+def requests(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
+    return _install(monkeypatch, _github)
 
 
-def _install(monkeypatch: pytest.MonkeyPatch, fake: _FakeSession) -> None:
-    from contextlib import asynccontextmanager
+@pytest.fixture(autouse=True)
+def slept(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """No test waits out a real backoff."""
+    delays: list[float] = []
 
-    @asynccontextmanager
-    async def _fake_session(_settings: Settings) -> Any:
-        yield fake
+    async def _sleep(seconds: float) -> None:
+        delays.append(seconds)
 
-    monkeypatch.setattr(github_mcp, "_session", _fake_session)
+    monkeypatch.setattr(github.asyncio, "sleep", _sleep)
+    return delays
 
 
 @pytest.fixture(autouse=True)
@@ -91,7 +97,7 @@ def no_clone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     async def _materialize(_url: str, head_sha: str, _settings: Settings) -> Path:
         return tmp_path / head_sha
 
-    monkeypatch.setattr(github_mcp, "materialize", _materialize)
+    monkeypatch.setattr(github, "materialize", _materialize)
 
 
 # ---- URL parsing ------------------------------------------------------------------------------
@@ -111,6 +117,8 @@ def test_a_well_formed_pull_request_url_parses() -> None:
         "https://gitlab.com/acme/widgets/pull/42",
         "http://github.com/acme/widgets/pull/42",  # scheme must be https
         "https://github.com/acme/widgets/pull/42/files",
+        "https://github.com/../widgets/pull/42",  # would become a segment of an API path
+        "https://github.com/acme/../pull/42",
     ],
 )
 def test_malformed_references_are_a_422_with_the_expected_form(bad: str) -> None:
@@ -126,37 +134,100 @@ def test_the_live_pr_id_is_a_display_key_not_a_path() -> None:
 # ---- resolve: the synchronous preflight ---------------------------------------------------------
 
 
-async def test_resolve_makes_one_round_trip_and_returns_the_ref(session: _FakeSession) -> None:
-    ref = await GitHubMCPSource().resolve(_URL)
+async def test_resolve_makes_one_round_trip_and_returns_the_ref(
+    requests: list[httpx.Request],
+) -> None:
+    ref = await GitHubSource().resolve(_URL)
 
-    assert [tool for tool, _ in session.calls] == ["get_pull_request"]
+    assert [str(r.url) for r in requests] == [f"https://api.github.com{_PULL}"]
+    assert requests[0].headers["authorization"] == f"Bearer {_TOKEN}"
     assert (ref.owner, ref.repo, ref.number) == ("acme", "widgets", 42)
     assert ref.head_sha == _HEAD_SHA
     assert ref.title == _PR["title"]
 
 
-async def test_a_missing_repo_is_a_404_before_a_thread_exists(
+async def test_a_public_pull_request_needs_no_token(
+    requests: list[httpx.Request], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use(monkeypatch, gate_github_token="  ")  # blank in `.env` is unset, not an empty bearer
+
+    await GitHubSource().resolve(_URL)
+
+    assert "authorization" not in requests[0].headers
+
+
+async def test_a_renamed_repository_is_followed(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _renamed(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _PULL:
+            return httpx.Response(301, headers={"location": "/repositories/7/pulls/42"})
+        return httpx.Response(200, json=_PR)
+
+    _install(monkeypatch, _renamed)
+    assert (await GitHubSource().resolve(_URL)).head_sha == _HEAD_SHA
+
+
+@pytest.mark.parametrize(
+    ("response", "token", "error", "message"),
+    [
+        (httpx.Response(404), "", SourceNotFoundError, "GATE_GITHUB_TOKEN is not set"),
+        (httpx.Response(404), _TOKEN, SourceNotFoundError, "GATE_GITHUB_TOKEN cannot read it"),
+        (httpx.Response(401), _TOKEN, SourceForbiddenError, "mistyped, expired or revoked"),
+        (
+            httpx.Response(403, json={"message": "Resource not accessible by access token"}),
+            _TOKEN,
+            SourceForbiddenError,
+            "Resource not accessible",
+        ),
+        (httpx.Response(502), _TOKEN, SourceUnavailableError, "GitHub answered 502"),
+        (httpx.Response(429), _TOKEN, SourceUnavailableError, "rate limit reached: try again"),
+        (
+            httpx.Response(403, headers={"x-ratelimit-remaining": "0"}),
+            "",
+            SourceUnavailableError,
+            "set GATE_GITHUB_TOKEN for a higher limit",
+        ),
+        (
+            httpx.Response(403, headers={"retry-after": "60"}),
+            _TOKEN,
+            SourceUnavailableError,
+            "rate limit",
+        ),
+        (
+            httpx.Response(403, text="You have exceeded a secondary rate limit"),
+            _TOKEN,
+            SourceUnavailableError,
+            "rate limit",
+        ),
+    ],
+)
+async def test_a_refusal_names_its_cause_before_a_thread_exists(
+    monkeypatch: pytest.MonkeyPatch,
+    response: httpx.Response,
+    token: str,
+    error: type[Exception],
+    message: str,
+) -> None:
+    _use(monkeypatch, gate_github_token=token)
+    _install(monkeypatch, lambda _request: response)
+
+    with pytest.raises(error, match=message):
+        await GitHubSource().resolve(_URL)
+
+
+async def test_an_unreachable_github_never_quotes_the_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _install(monkeypatch, _FakeSession(errors={"get_pull_request": "404 Not Found"}))
-    with pytest.raises(SourceNotFoundError):
-        await GitHubMCPSource().resolve(_URL)
+    """httpx quotes a malformed header value in its message, and a span records the whole
+    traceback, so neither the error nor its chain may carry it."""
 
+    def _fail(_request: httpx.Request) -> httpx.Response:
+        raise httpx.LocalProtocolError(f"Illegal header value b'Bearer {_TOKEN}'")
 
-async def test_a_token_without_scope_is_a_403_before_a_thread_exists(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _install(monkeypatch, _FakeSession(errors={"get_pull_request": "403 Forbidden"}))
-    with pytest.raises(SourceForbiddenError):
-        await GitHubMCPSource().resolve(_URL)
+    _install(monkeypatch, _fail)
 
-
-async def test_an_unclassifiable_tool_error_still_fails_loudly(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _install(monkeypatch, _FakeSession(errors={"get_pull_request": "the server exploded"}))
-    with pytest.raises(SourceNotFoundError, match="exploded"):
-        await GitHubMCPSource().resolve(_URL)
+    with pytest.raises(SourceUnavailableError, match="LocalProtocolError") as excinfo:
+        await GitHubSource().resolve(_URL)
+    assert _TOKEN not in "".join(traceback.format_exception(excinfo.value))
 
 
 # ---- load: the background half ------------------------------------------------------------------
@@ -166,179 +237,123 @@ def _ref() -> PRRef:
     return PRRef(owner="acme", repo="widgets", number=42, head_sha=_HEAD_SHA, title="t")
 
 
+def _pages(requests: list[httpx.Request]) -> list[str]:
+    return [r.url.params["page"] for r in requests if r.url.path.endswith("/files")]
+
+
 async def test_load_follows_pagination_to_the_end_of_the_file_list(
-    session: _FakeSession,
+    requests: list[httpx.Request],
 ) -> None:
     """A single unpaginated call silently reviews a subset of a large PR, and a compliance gate
     that misses files is worse than one that refuses."""
-    payload = await GitHubMCPSource().load(_URL, _ref())
+    payload = await GitHubSource().load(_URL, _ref())
 
-    pages = [args["page"] for tool, args in session.calls if tool == "get_pull_request_files"]
-    assert pages == [1, 2, 3]  # stopped on the short third page
+    assert _pages(requests) == ["1", "2", "3"]  # stopped on the short third page
     assert len(payload.files_changed) == 212
     assert payload.escalation is None
     assert payload.workspace_path is not None
     assert payload.pr_id == "acme/widgets#42"
+    assert {r.method for r in requests} == {"GET"}  # the gate never writes to GitHub
 
 
 async def test_pagination_stops_at_the_hard_page_cap(
-    session: _FakeSession, monkeypatch: pytest.MonkeyPatch
+    requests: list[httpx.Request], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A backstop below GATE_GH_MAX_FILES: a server that never returns a short page must not
     loop forever."""
-    monkeypatch.setattr(github_mcp, "_MAX_PAGES", 2)
+    monkeypatch.setattr(github, "_MAX_PAGES", 2)
 
-    payload = await GitHubMCPSource().load(_URL, _ref())
+    payload = await GitHubSource().load(_URL, _ref())
 
-    pages = [args["page"] for tool, args in session.calls if tool == "get_pull_request_files"]
-    assert pages == [1, 2]
+    assert _pages(requests) == ["1", "2"]
     assert len(payload.files_changed) == 200
 
 
 async def test_load_resolves_the_ref_itself_when_it_was_not_given_one(
-    session: _FakeSession,
+    requests: list[httpx.Request],
 ) -> None:
-    payload = await GitHubMCPSource().load(_URL, None)
+    payload = await GitHubSource().load(_URL, None)
     assert payload.ref is not None and payload.ref.head_sha == _HEAD_SHA
 
 
 async def test_too_many_changed_files_escalates_rather_than_reviewing_a_subset(
-    session: _FakeSession, monkeypatch: pytest.MonkeyPatch
+    requests: list[httpx.Request], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(github_mcp, "get_settings", lambda: Settings(gate_gh_max_files=10))
+    _use(monkeypatch, gate_gh_max_files=211)  # one fewer than the pull request changes
 
-    payload = await GitHubMCPSource().load(_URL, _ref())
+    payload = await GitHubSource().load(_URL, _ref())
 
     assert payload.escalation is not None
     assert payload.escalation.reason == "pr_too_large"
     assert payload.diff == ""  # no diff fetched: the outcome is already decided
 
 
+async def test_a_diff_github_will_not_serve_whole_is_too_large(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _too_large(request: httpx.Request) -> httpx.Response:
+        if request.headers["accept"] == "application/vnd.github.diff":
+            return httpx.Response(406, json={"message": "exceeded the maximum number of lines"})
+        return _github(request)
+
+    _install(monkeypatch, _too_large)
+
+    payload = await GitHubSource().load(_URL, _ref())
+
+    assert payload.escalation is not None
+    assert payload.escalation.reason == "pr_too_large"
+    assert "maximum number of lines" in payload.escalation.detail
+
+
 async def test_rate_limiting_backs_off_then_escalates(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, slept: list[float]
 ) -> None:
     """The thread already exists by now, so the final failure is an escalation the reviewer sees
     — not a 500 nobody is waiting on."""
-    slept: list[float] = []
+    _install(monkeypatch, lambda _request: httpx.Response(429))
 
-    async def _sleep(seconds: float) -> None:
-        slept.append(seconds)
+    payload = await GitHubSource().load(_URL, _ref())
 
-    _install(monkeypatch, _FakeSession(errors={"get_pull_request_files": "429 rate limit"}))
-    monkeypatch.setattr(github_mcp.asyncio, "sleep", _sleep)
-
-    payload = await GitHubMCPSource().load(_URL, _ref())
-
-    assert len(slept) == github_mcp._RETRY_ATTEMPTS - 1  # tried, then gave up
+    assert len(slept) == github._RETRY_ATTEMPTS - 1  # tried, then gave up
     assert slept[1] > slept[0]  # exponential, jittered
     assert payload.escalation is not None
     assert payload.escalation.reason == "source_unavailable"
+    assert "rate limit" in payload.escalation.detail
 
 
 async def test_a_transient_rate_limit_is_retried_and_then_succeeds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class _FlakySession(_FakeSession):
-        def __init__(self) -> None:
-            super().__init__()
-            self.first = True
+    refusals = [httpx.Response(429)]
+    _install(monkeypatch, lambda request: refusals.pop() if refusals else _github(request))
 
-        async def call_tool(self, tool: str, args: dict[str, Any]) -> _Result:
-            if tool == "get_pull_request_files" and self.first:
-                self.first = False
-                return _Result("429 rate limit", is_error=True)
-            return await super().call_tool(tool, args)
-
-    async def _sleep(_seconds: float) -> None:
-        return None
-
-    _install(monkeypatch, _FlakySession())
-    monkeypatch.setattr(github_mcp.asyncio, "sleep", _sleep)
-
-    payload = await GitHubMCPSource().load(_URL, _ref())
+    payload = await GitHubSource().load(_URL, _ref())
 
     assert payload.escalation is None and len(payload.files_changed) == 212
 
 
 async def test_a_clone_failure_escalates_rather_than_raising(
-    session: _FakeSession, monkeypatch: pytest.MonkeyPatch
+    requests: list[httpx.Request], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def _boom(_url: str, _sha: str, _settings: Settings) -> Path:
         raise WorkspaceError("git clone failed: repository not found")
 
-    monkeypatch.setattr(github_mcp, "materialize", _boom)
+    monkeypatch.setattr(github, "materialize", _boom)
 
-    payload = await GitHubMCPSource().load(_URL, _ref())
+    payload = await GitHubSource().load(_URL, _ref())
 
     assert payload.escalation is not None
     assert payload.escalation.reason == "source_unavailable"
     assert "git clone failed" in payload.escalation.detail
 
 
-async def test_the_fetched_diff_is_held_to_the_configured_budget(
-    session: _FakeSession, monkeypatch: pytest.MonkeyPatch
+async def test_the_diff_leaves_intake_whole(
+    requests: list[httpx.Request], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Real PRs are larger than fixtures, so the cap actually bites. The file-boundary behaviour
-    itself is pinned in test_models.py; what matters here is that load applies it at all."""
-    monkeypatch.setattr(github_mcp, "get_settings", lambda: Settings(gate_max_diff_chars=60))
+    """GATE_MAX_DIFF_CHARS bounds a prompt, not the intake: a cut made here is one the graph
+    cannot notice."""
+    _use(monkeypatch, gate_max_diff_chars=60)
 
-    payload = await GitHubMCPSource().load(_URL, _ref())
+    payload = await GitHubSource().load(_URL, _ref())
 
-    assert len(payload.diff) < len(_DIFF)
-    assert "truncated" in payload.diff
-
-
-async def test_the_retry_helper_raises_when_every_attempt_is_rate_limited(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    async def _sleep(_seconds: float) -> None:
-        return None
-
-    monkeypatch.setattr(github_mcp.asyncio, "sleep", _sleep)
-    fake = _FakeSession(errors={"get_pull_request": "429 too many requests"})
-
-    with pytest.raises(RateLimitedError):
-        await github_mcp._call_with_retry(fake, "get_pull_request", {})  # type: ignore[arg-type]
-
-
-# ---- session construction -----------------------------------------------------------------------
-
-
-async def test_the_mcp_subprocess_is_given_the_token_explicitly(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The subprocess inherits nothing from pydantic-settings — the same trap the Agent SDK hit."""
-    captured: dict[str, Any] = {}
-
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def _fake_stdio(params: Any) -> Any:
-        captured["params"] = params
-        yield (object(), object())
-
-    class _FakeClientSession:
-        def __init__(self, _read: Any, _write: Any) -> None:
-            pass
-
-        async def __aenter__(self) -> Any:
-            return SimpleNamespace(initialize=_noop)
-
-        async def __aexit__(self, *_exc: Any) -> None:
-            return None
-
-    async def _noop() -> None:
-        return None
-
-    monkeypatch.setattr(github_mcp, "stdio_client", _fake_stdio)
-    monkeypatch.setattr(github_mcp, "ClientSession", _FakeClientSession)
-
-    settings = get_settings().model_copy(
-        update={"gate_github_token": "ghp_x", "gate_gh_mcp_command": "npx -y server-github"}
-    )
-    async with github_mcp._session(settings):
-        pass
-
-    params = captured["params"]
-    assert params.command == "npx" and params.args == ["-y", "server-github"]
-    assert params.env["GITHUB_PERSONAL_ACCESS_TOKEN"] == "ghp_x"
+    assert payload.diff == _DIFF

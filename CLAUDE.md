@@ -7,8 +7,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 An agentic pipeline that reviews pull requests against organizational policy (security,
 licensing, data-handling) before merge. It is a **portfolio artifact** demonstrating
 production-grade agent orchestration — cost gating, failure modes, human-in-the-loop,
-observability — not a hosted product. Intake is from live GitHub (by PR URL, via the GitHub MCP
-server) *or* local fixtures; it is single-user with no auth and the GitHub token is read-only.
+observability — not a hosted product. Intake is from live GitHub (by PR URL, over GitHub's
+REST interface) *or* local fixtures; it is single-user with no auth and the GitHub token is
+read-only, and optional for a public PR.
 
 ## Commands
 
@@ -16,7 +17,7 @@ server) *or* local fixtures; it is single-user with no auth and the GitHub token
 uv sync --extra dev                       # install (plain `uv sync` skips the dev extra)
 uv run pre-commit install                 # once per clone: ruff check --fix + format on commit
 uv sync --extra semgrep                   # optional: the investigator's static-analysis tool
-cp .env.example .env                      # then set ANTHROPIC_API_KEY (+ GATE_GITHUB_TOKEN for live PRs)
+cp .env.example .env                      # then set ANTHROPIC_API_KEY (+ GATE_GITHUB_TOKEN for private PRs)
 docker compose -f docker-compose.langfuse.yml up -d   # optional: trace backend
 uv run uvicorn gate.api.app:app           # serve API + UI at http://127.0.0.1:8000
 # NOTE: no --reload. On Windows it selects a SelectorEventLoop, which cannot spawn a
@@ -27,7 +28,7 @@ uv run uvicorn gate.api.app:app           # serve API + UI at http://127.0.0.1:8
 uv run pytest                             # default suite — NO API calls, NO network
 uv run pytest --cov                       # same suite + coverage; fails under 100%
 uv run pytest -m llm                      # behavioral evals hitting the real Anthropic API (needs key)
-uv run pytest -m network                  # live GitHub smoke tests (needs GATE_GITHUB_TOKEN)
+uv run pytest -m "network and not llm"    # live GitHub intake: free, no token needed
 uv run pytest tests/unit/test_reconcile.py::test_name   # single test
 uv run ruff check . && uv run ruff format .
 uv run mypy src                           # strict mode
@@ -42,7 +43,7 @@ Tests are split by what they touch, `conftest.py` at the root applying to all th
 
 - `tests/unit/` — pure functions, no I/O and no graph (reducers, reconcile's rule ladder, the
   investigator's sandbox and tool closures, the fixture loader, model factories).
-- `tests/integration/` — real components wired together with only the LLM/SDK/MCP boundaries
+- `tests/integration/` — real components wired together with only the LLM/SDK/HTTP boundaries
   stubbed (graph nodes, the API against a fake graph, the investigator harness, the GitHub adapter
   against hand-captured JSON, the workspace clone against a local bare repo).
 - `tests/system/` — the `llm`- and `network`-marked `eval_*.py` files: the real pipeline against
@@ -106,6 +107,13 @@ intake -> classify (Haiku) -> retrieve_policy -> risk_score (Haiku)
   `resolve` is cheap, runs in the handler, and raises HTTP-mapped errors; `load` is slow, runs in
   the background task, and fails by returning an `EscalationRecord`. Collapsing them to one would
   force either a POST that blocks on a clone or a typo'd URL creating a review row.
+  `load` keeps the diff whole; only the nodes cut it, for a prompt.
+- **The GitHub token** goes into the `Authorization` header (`sources/github.py`) and the git
+  child's environment (`intake/workspace.py`), never into a URL, an argv, `.git/config`, a log or a
+  span. httpx quotes a malformed header value in its exception text, so report the exception's type
+  only and raise `from None`: a span records the text of a chained exception. Git runs on an
+  untrusted tree, so `_GIT_OPTIONS` turns off git-lfs and credential helpers. A workspace is a cache
+  hit only with the `.git/gate-complete` marker, never because `.git` exists.
 
 ### Two cost gates are the point of the design
 

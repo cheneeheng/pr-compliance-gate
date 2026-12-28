@@ -122,7 +122,7 @@ def test_a_full_run_is_traced_end_to_end(monkeypatch: pytest.MonkeyPatch) -> Non
 
 @pytest.mark.network
 def test_004_a_live_github_pull_request() -> None:
-    """Beat 4 — the one that could not exist in v1: MCP intake, workspace clone, full pipeline."""
+    """Beat 4 — the one that could not exist in v1: live intake, workspace clone, full pipeline."""
     settings = get_settings()
     if not settings.gate_github_token:
         pytest.skip("GATE_GITHUB_TOKEN is not set")
