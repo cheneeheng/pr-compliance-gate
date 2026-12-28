@@ -288,9 +288,15 @@ def cut_files(diff: str, files_changed: list[str], max_chars: int) -> list[str]:
     return cut + [f for f in files_changed if f not in names]
 
 
-# How git shows a file it takes for binary. One line in .gitattributes makes it do so for any file.
-# Lines of a real hunk start with ' ', '+' or '-'.
-_NOT_SHOWN = re.compile(r"^(?:Binary files |GIT binary patch)", re.MULTILINE)
+# What git writes in place of a file's content. Lines of a real hunk start with ' ', '+' or '-', so a
+# file cannot fake these.
+_NOT_SHOWN = re.compile(
+    # A binary file. One line in .gitattributes makes git take any file for one.
+    r"^(?:Binary files |GIT binary patch"
+    # A submodule: only the id of a commit in another repository.
+    r"|(?:index|new file mode|deleted file mode) (?:\S+ )?160000$)",
+    re.MULTILINE,
+)
 
 
 def unseen_part(diff: str, files_changed: list[str], max_chars: int) -> str:

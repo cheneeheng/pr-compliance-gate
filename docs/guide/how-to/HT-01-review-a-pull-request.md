@@ -69,8 +69,8 @@ One row for every rule the gate holds, with its result and the reason:
 One `broken` or `undecided` rule is enough to send the review to a person. While the review runs, the
 panel says **Not final**, and a rule that no specialist has checked yet reads `undecided`.
 
-A changed file that the diff shows only as `Binary files ... differ`, such as an image, is seen by no
-model, so every rule without a `block` finding is `undecided`. The reason names the files. Look at them yourself.
+A changed file that the diff shows only as `Binary files ... differ`, such as an image, or as the id of
+a commit, which is a submodule, is seen by no model, so every rule without a `block` finding is `undecided`. The reason names the files. Look at them yourself.
 
 ### Classification
 
@@ -135,7 +135,7 @@ Present only when the review was escalated. The reason is one of:
 - `max_cycles` — questions remained after the investigation budget was spent.
 - `disagreement` — the two specialists rated the same policy differently.
 - `diff_truncated` — the diff is longer than `GATE_MAX_DIFF_CHARS`, or it does not show the content of
-  a changed file, such as an image. The text says which and names the files.
+  a changed file, such as an image or a submodule. The text says which and names the files.
 - `unknown_policy` — a specialist cited a rule it was not given.
 - `investigation_failed` — the investigation broke off, so its questions are still open.
 - `static_block` — the static scan found a match at level `block`.
