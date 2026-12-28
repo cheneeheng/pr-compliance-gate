@@ -13,7 +13,14 @@ import asyncio
 from pydantic import BaseModel, Field
 
 from gate.config import Settings, get_settings
-from gate.graph.state import EscalationRecord, Finding, FindingBatch, ReviewState, Specialty
+from gate.graph.state import (
+    EscalationRecord,
+    Finding,
+    FindingBatch,
+    PolicyChunk,
+    ReviewState,
+    Specialty,
+)
 from gate.llm.models import specialist_model, structured_call, truncate_diff_by_file
 from gate.llm.prompts import specialist_system
 from gate.logging import get_logger
@@ -31,11 +38,14 @@ class _FindingList(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
 
 
-def _policy_slice(state: ReviewState, specialty: Specialty) -> str:
+def _policy_slice(state: ReviewState, specialty: Specialty) -> list[PolicyChunk]:
     wants_license = specialty == Specialty.license
-    chunks = [
+    return [
         c for c in state.policy_context if c.policy_id.startswith(_LICENSE_PREFIX) == wants_license
     ]
+
+
+def _render(chunks: list[PolicyChunk]) -> str:
     if not chunks:
         return "(no policy chunks matched this specialty)"
     return "\n\n".join(f"[{c.policy_id}] ({c.source_file})\n{c.text}" for c in chunks)
@@ -46,7 +56,8 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
     # Per-file-aware, so a specialist always sees whole hunks and the trailing marker names the
     # files the budget dropped — it can flag "I could not see X" instead of judging in ignorance.
     diff = truncate_diff_by_file(state.diff, settings.gate_max_diff_chars)
-    user = f"Diff:\n{diff}\n\nPolicy chunks:\n{_policy_slice(state, specialty)}"
+    chunks = _policy_slice(state, specialty)
+    user = f"Diff:\n{diff}\n\nPolicy chunks:\n{_render(chunks)}"
     if state.investigation is not None:
         user += f"\n\nInvestigation notes:\n{state.investigation.summary}"
         # Concrete evidence, so a specialist can cite rule/path/line in a Finding.description and
@@ -83,7 +94,17 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
     # Trust the routing key, not the model: force the specialist field to match this node.
     findings = [f.model_copy(update={"specialist": specialty}) for f in result.findings]
     log.debug("specialist_done", pr_id=state.pr_id, specialist=specialty.value, n=len(findings))
-    return {"specialist_findings": FindingBatch(specialist=specialty, findings=findings)}
+    update: dict[str, object] = {
+        "specialist_findings": FindingBatch(specialist=specialty, findings=findings)
+    }
+    unknown = sorted({f.policy_id for f in findings} - {c.policy_id for c in chunks})
+    if unknown:
+        update["escalation"] = EscalationRecord(
+            reason="unknown_policy",
+            detail=f"{specialty.value} specialist cited a rule it was not given: "
+            f"{', '.join(unknown)}",
+        )
+    return update
 
 
 async def security_specialist(state: ReviewState) -> dict[str, object]:

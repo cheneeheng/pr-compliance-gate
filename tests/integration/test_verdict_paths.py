@@ -70,3 +70,18 @@ async def test_a_diff_that_was_cut_goes_to_a_person_who_reads_which_files(
     assert "cut or missing: big.py" in values["escalation"].detail
     assert "small.py" not in values["escalation"].detail
     assert ("security" in pipeline.prompts) is (score == 80)
+
+
+@pytest.mark.parametrize("policy_id", ["NOPE-99", "LIC-01"])  # invented, and the other reviewer's
+async def test_a_finding_on_a_rule_the_specialist_was_not_given_goes_to_a_person(
+    pipeline: Any, policy_id: str
+) -> None:
+    pipeline.findings = lambda specialty, _round: (
+        [pipeline.finding(policy_id=policy_id)] if specialty == "security" else []
+    )
+    values = await pipeline.run()
+    assert values["waits"]
+    assert values["escalation"].reason == "unknown_policy"
+    assert f"security specialist cited a rule it was not given: {policy_id}" in (
+        values["escalation"].detail
+    )

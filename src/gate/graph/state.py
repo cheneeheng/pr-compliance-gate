@@ -54,6 +54,8 @@ class EscalationReason(StrEnum):
     source_unavailable = "source_unavailable"
     # Raised by risk_score, so that it also stops the low-risk exit.
     diff_truncated = "diff_truncated"
+    # A specialist cited a rule it was not given, so its judgement rests on nothing.
+    unknown_policy = "unknown_policy"
 
 
 class DecisionAction(StrEnum):
