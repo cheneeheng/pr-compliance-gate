@@ -231,6 +231,8 @@ async def test_an_answer_that_was_cut_off_is_an_error_not_a_shorter_answer(
 def test_estimate_cost_uses_the_price_table_then_the_fallback() -> None:
     in_price, out_price = PRICE_TABLE["claude-haiku-4-5"]
     assert estimate_cost("claude-haiku-4-5", 1_000_000, 1_000_000) == in_price + out_price
+    # https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-28
+    assert PRICE_TABLE["claude-sonnet-5"] == (2.00, 10.00)
     assert estimate_cost("some-unlisted-model", 1_000_000, 0) == _FALLBACK_PRICE[0]
 
 

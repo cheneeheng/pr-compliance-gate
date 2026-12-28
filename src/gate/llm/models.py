@@ -25,11 +25,12 @@ from gate.telemetry.tracing import tracer
 # Static per-model price table, USD per 1M tokens (input, output). An ESTIMATE for the demo's
 # cost display — not billing truth. Keyed by the env-configured model id; unknown ids fall back
 # to the specialist tier so a cost is always shown.
+# https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-28.
 PRICE_TABLE: dict[str, tuple[float, float]] = {
     "claude-haiku-4-5": (1.00, 5.00),
-    "claude-sonnet-5": (3.00, 15.00),
+    "claude-sonnet-5": (2.00, 10.00),
 }
-_FALLBACK_PRICE: tuple[float, float] = (3.00, 15.00)
+_FALLBACK_PRICE = PRICE_TABLE["claude-sonnet-5"]
 
 
 def effort_for(model_id: str, effort: ModelEffort) -> ModelEffort | None:
@@ -168,7 +169,8 @@ def _record_usage(span: Span, model_id: str, handler: UsageMetadataCallbackHandl
     makes thinking a real cost line, and burying it inside a conventional attribute would make
     the two unreconcilable against a bill.
     """
-    metadata = handler.usage_metadata.get(model_id)
+    # Filed under the name in the answer, which for an alias can be the dated id. One call, one entry.
+    metadata = next(iter(handler.usage_metadata.values()), None)
     if metadata is None:
         return
     output_details = metadata.get("output_token_details") or {}

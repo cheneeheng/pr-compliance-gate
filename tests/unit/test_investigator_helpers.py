@@ -118,7 +118,7 @@ def test_extract_cost_prefers_the_sdk_reported_total() -> None:
 
 def test_extract_cost_falls_back_to_the_local_price_table() -> None:
     message = _Result(usage={"input_tokens": 1_000_000, "output_tokens": 1_000_000})
-    assert _extract_cost(message, _SETTINGS) == 18.0  # sonnet: 3.00 in + 15.00 out
+    assert _extract_cost(message, _SETTINGS) == 12.0  # sonnet: 2.00 in + 10.00 out
 
 
 def test_extract_cost_is_zero_when_the_sdk_reports_nothing() -> None:
