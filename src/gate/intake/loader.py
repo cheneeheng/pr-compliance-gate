@@ -14,10 +14,8 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from gate.errors import FixtureError
+from gate.llm.models import changed_files
 from gate.paths import SAMPLE_PRS_DIR
-
-# `diff --git a/old/path b/new/path` — capture the post-image path.
-_DIFF_GIT = re.compile(r"^diff --git a/.+ b/(.+)$", re.MULTILINE)
 
 # A fixture id is a single directory name, never a path. `pr_id` arrives from the HTTP body and
 # is joined onto SAMPLE_PRS_DIR here *and* becomes the investigator's sandbox root
@@ -44,10 +42,6 @@ class PRFixture(BaseModel):
     meta: dict[str, object] = Field(default_factory=dict)
 
 
-def _parse_changed_files(diff: str) -> list[str]:
-    return _DIFF_GIT.findall(diff)
-
-
 def _read_fixture_dir(pr_dir: Path) -> PRFixture:
     meta_path = pr_dir / "meta.json"
     diff_path = pr_dir / "diff.patch"
@@ -58,7 +52,7 @@ def _read_fixture_dir(pr_dir: Path) -> PRFixture:
     except json.JSONDecodeError as exc:
         raise FixtureError(f"fixture {pr_dir.name} has invalid meta.json: {exc}") from exc
     diff = diff_path.read_text(encoding="utf-8")
-    files_changed = _parse_changed_files(diff)
+    files_changed = changed_files(diff)
     if not files_changed:
         raise FixtureError(f"fixture {pr_dir.name} diff.patch has no parseable file headers")
     return PRFixture(
