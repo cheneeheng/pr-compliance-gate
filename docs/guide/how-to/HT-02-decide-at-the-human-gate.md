@@ -19,7 +19,7 @@ the other panels tell you more:
 | **Escalation** reason `incomplete_answer` | A specialist's model reached its output limit (`max_tokens`) or refused (`refusal`), so nothing was concluded on its rules. |
 | **Escalation** reason `max_cycles` | Open questions remain and the investigation budget is spent. |
 | **Escalation** reason `disagreement` | The specialists rated the same policy differently. |
-| **Escalation** reason `diff_truncated` | The diff is longer than `GATE_MAX_DIFF_CHARS`, so the models did not see all of it. The reason names the files: read those yourself. |
+| **Escalation** reason `diff_truncated` | The models did not see the whole change: the diff is longer than `GATE_MAX_DIFF_CHARS`, or it does not show the content of a file, such as an image. The reason names the files: read those yourself. |
 | **Escalation** reason `unknown_policy` | A specialist cited a rule it was not given. Do not trust that finding without a look at the change. |
 | **Escalation** reason `investigation_failed` | The investigation broke off or used all its tool calls, so its questions may still be open. |
 | **Escalation** reason `static_block` | The static scan found a match at level `block`. The reason names the rule, the file and the line. |

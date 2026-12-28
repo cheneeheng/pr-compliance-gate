@@ -184,8 +184,12 @@ starts with the id and a colon, as in `SEC-02: …`. The scan reads the whole re
 in code the pull request did not touch, which is why the rule is `undecided` and not `broken`.
 
 A client that never sends a decision still finds every result in `rule_results` once `status` is
-`awaiting_human`. A changed file that the diff shows only as `Binary files ... differ` does not make a rule
-`undecided`.
+`awaiting_human`.
+
+A specialist did not see the whole change when the diff was cut for size, or when it shows a file only as
+`Binary files ... differ` or as a `GIT binary patch`, deleted files included. A pure rename, a change of
+mode only, an empty new file, a deleted text file and a changed submodule are seen: the diff shows all of
+the change. For a submodule that is the commit it points to, not the code behind it.
 
 ## Text from the pull request
 

@@ -24,6 +24,7 @@ from gate.llm.models import (
     structured_call,
     truncate_diff,
     truncate_diff_by_file,
+    unseen_part,
 )
 
 _SETTINGS = Settings(
@@ -120,6 +121,73 @@ def test_cut_files_names_every_file_that_is_not_shown_whole(
     diff: str, files: list[str], expected: list[str]
 ) -> None:
     assert cut_files(diff, files, 1000) == expected
+
+
+# Real output of `git diff -M` for one kind of change each, with `--binary` for the patches.
+_NOT_SHOWN = {
+    "a changed binary file": (
+        "diff --git a/f b/f\nindex bdc955b..8835708 100644\nBinary files a/f and b/f differ\n"
+    ),
+    "a new binary file": (
+        "diff --git a/f b/f\nnew file mode 100644\nindex 0000000..4bf8bba\n"
+        "Binary files /dev/null and b/f differ\n"
+    ),
+    # What the file held, such as a check in a script marked `-diff`, stays unknown.
+    "a deleted binary file": (
+        "diff --git a/f b/f\ndeleted file mode 100644\nindex bdc955b..0000000\n"
+        "Binary files a/f and /dev/null differ\n"
+    ),
+    "a renamed and changed binary file": (
+        "diff --git a/old b/f\nsimilarity index 90%\nrename from old\nrename to f\n"
+        "index bdc955b..8835708 100644\nBinary files a/old and b/f differ\n"
+    ),
+    "a binary patch": (
+        "diff --git a/f b/f\nindex bdc955b..8835708 100644\nGIT binary patch\n"
+        "literal 2\nJcmZQz0ssI600RI3\n\nliteral 2\nJcmZQz1ONa700IC2\n\n"
+    ),
+}
+_SHOWN = {
+    "a pure rename": (
+        "diff --git a/old b/f\nsimilarity index 100%\nrename from old\nrename to f\n"
+    ),
+    "a mode change": "diff --git a/f b/f\nold mode 100644\nnew mode 100755\n",
+    "an empty new file": "diff --git a/f b/f\nnew file mode 100644\nindex 0000000..e69de29\n",
+    "a deleted file": (
+        "diff --git a/f b/f\ndeleted file mode 100644\nindex abaddc0..0000000\n"
+        "--- a/f\n+++ /dev/null\n@@ -1 +0,0 @@\n-del\n"
+    ),
+    # The pointer is the whole change to this repository, as a version in a lock file is.
+    "a changed submodule": (
+        "diff --git a/f b/f\nindex f019661..ebedcf2 160000\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n"
+        "-Subproject commit f01966166f8e820794755ac5b7c60fe8ebe479b0\n"
+        "+Subproject commit ebedcf2ab57a197cd1bb17e092a6b28c384ee6d8\n"
+    ),
+    "text that quotes git": (
+        "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n"
+        " Binary files a/x and b/x differ\n+Binary files a/y and b/y differ\n+GIT binary patch\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("section", _NOT_SHOWN.values(), ids=_NOT_SHOWN)
+def test_a_file_whose_content_the_diff_does_not_show_is_unseen(section: str) -> None:
+    assert unseen_part(_SMALL + section, ["small.py", "f"], 1000) == (
+        "the diff does not show the content of: f"
+    )
+
+
+@pytest.mark.parametrize("section", _SHOWN.values(), ids=_SHOWN)
+def test_a_change_that_the_diff_shows_whole_is_seen(section: str) -> None:
+    assert unseen_part(_SMALL + section, ["small.py", "f"], 1000) == ""
+
+
+def test_a_cut_file_and_a_file_without_content_are_told_apart() -> None:
+    """A higher limit helps with the first and never with the second."""
+    diff = _HUGE + _NOT_SHOWN["a changed binary file"]
+    assert unseen_part(diff, ["big.py", "f"], 1000) == (
+        "the models did not see the whole diff (GATE_MAX_DIFF_CHARS=1000), cut or missing: big.py; "
+        "the diff does not show the content of: f"
+    )
 
 
 @pytest.mark.parametrize("factory", [classifier_model, specialist_model, investigator_model])
