@@ -110,8 +110,10 @@ async def run_semgrep(
             stderr=asyncio.subprocess.PIPE,
             start_new_session=True,
         )
-    except (FileNotFoundError, NotImplementedError) as exc:
-        return [], f"semgrep binary not available ({exc.__class__.__name__})"
+    except FileNotFoundError:
+        return [], "semgrep is not installed"
+    except NotImplementedError:
+        return [], "semgrep cannot be started here"
 
     try:
         stdout, stderr = await asyncio.wait_for(

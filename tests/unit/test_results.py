@@ -108,10 +108,10 @@ def test_two_specialists_with_different_severities_make_a_rule_undecided() -> No
 @pytest.mark.parametrize(
     ("report", "note"),
     [
-        ({}, " (no static scan ran: the investigation asked for none)"),
+        ({}, " (no static scan ran: the investigation ran none)"),
         (
-            {"semgrep_runs": 1, "scan_problem": "semgrep binary not available"},
-            " (no static scan ran: semgrep binary not available)",
+            {"semgrep_runs": 1, "scan_problem": "semgrep is not installed"},
+            " (no static scan ran: semgrep is not installed)",
         ),
         ({"semgrep_runs": 1}, ""),
     ],
@@ -133,7 +133,7 @@ def test_a_review_without_an_investigation_says_nothing_about_a_scan() -> None:
 @pytest.mark.parametrize(
     ("summary", "cause"),
     [
-        ("investigation inconclusive: the CLI\n did not start", " (the CLI did not start)"),
+        ("investigation inconclusive: the CLI\n \x1b did not start", " (the CLI did not start)"),
         ("investigation inconclusive: " + "x" * 500, f" ({'x' * 150}…)"),
         ("a later round that answered", ""),
     ],

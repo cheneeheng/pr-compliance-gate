@@ -197,6 +197,12 @@ class StaticFinding(BaseModel):
         return f"{self.path}:{self.line}" if self.line else self.path
 
 
+def in_a_few_words(text: str) -> str:
+    """One short line without control characters, for a cause that a tool or an exception wrote."""
+    line = " ".join("".join(c if c.isprintable() else " " for c in text).split())
+    return f"{line[:150]}…" if len(line) > 150 else line
+
+
 class InvestigationReport(BaseModel):
     """Output of the autonomous investigator sub-agent."""
 
@@ -223,15 +229,12 @@ class InvestigationReport(BaseModel):
         prefix = "investigation inconclusive: "
         if not self.summary.startswith(prefix):
             return ""  # written by a model, as in a later round that did answer
-        cause = " ".join(self.summary.removeprefix(prefix).split())
-        return f"{cause[:150]}…" if len(cause) > 150 else cause
+        return in_a_few_words(self.summary.removeprefix(prefix))
 
     @property
     def missing_scan(self) -> str:
         """Why nothing was scanned, or an empty string when a scan ended well."""
-        return self.scan_problem or (
-            "" if self.semgrep_runs else "the investigation asked for none"
-        )
+        return self.scan_problem or ("" if self.semgrep_runs else "the investigation ran none")
 
 
 class EscalationRecord(BaseModel):

@@ -210,7 +210,7 @@ _FAILED = {"semgrep_runs": 1, "scan_problem": "timed out"}
         ({"semgrep_runs": 1}, {}, None),
         (_FAILED, {}, "timed out"),
         ({}, _FAILED, "timed out"),
-        ({}, {}, "the investigation asked for none"),
+        ({}, {}, "the investigation ran none"),
     ],
 )
 async def test_a_scan_in_any_round_counts(

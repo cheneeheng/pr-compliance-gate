@@ -180,7 +180,7 @@ include `gate.node.classify` and `gate.node.verdict`.
 **Detection:** the investigation summary or static-analysis panel carries
 `semgrep unavailable: <reason>`.
 
-**Diagnosis:** the reason names it. `semgrep binary not available` means the optional extra is not
+**Diagnosis:** the reason names it. `semgrep is not installed` means the optional extra is not
 installed. `unsupported event loop` means the server was started with `--reload`/`--workers`.
 `no ruleset at …` means `rules/` did not resolve — most likely a wheel built without it.
 

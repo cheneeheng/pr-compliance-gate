@@ -43,6 +43,7 @@ from gate.graph.state import (
     ReviewState,
     Severity,
     StaticFinding,
+    in_a_few_words,
 )
 from gate.llm.models import effort_for, estimate_cost, investigator_model, structured_call
 from gate.llm.prompts import investigator_system, untrusted
@@ -277,7 +278,7 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             scanned = tracker.semgrep_runs > 0 and not tracker.scan_problem
             tracker.semgrep_runs += 1
             findings, reason = await run_semgrep(path, root, settings)
-            tracker.scan_problem = "" if scanned else reason or ""
+            tracker.scan_problem = "" if scanned else in_a_few_words(reason or "")
             # Rule-hit count on the span; the span's own timing supplies the duration.
             span.set_attribute("gate.semgrep.rule_hits", len(findings))
             if reason is not None:

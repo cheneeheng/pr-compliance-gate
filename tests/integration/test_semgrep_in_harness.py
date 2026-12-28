@@ -124,7 +124,7 @@ async def test_a_failed_run_still_spends_a_run_and_a_tool_call(
     """Otherwise a broken scanner is free to retry, and the agent — told the tool is available —
     burns its turn budget on it instead of falling back to read_file."""
     tracker = _tracker()
-    _stub_scan(monkeypatch, [], reason="semgrep binary not available (FileNotFoundError)")
+    _stub_scan(monkeypatch, [], reason="semgrep is not installed")
 
     result = await _tool(workspace, tracker)({"path": "."})
 
@@ -140,6 +140,7 @@ async def test_a_failed_run_still_spends_a_run_and_a_tool_call(
         (["timed out after 60s", "exit 2: boom"], "exit 2: boom"),
         ([None, "exit 2: boom"], ""),  # one scan ran
         (["exit 2: boom", None], ""),
+        (["exit 2: \x1b[31mbad\nfile\u202e " + "x" * 500], f"exit 2: [31mbad file {'x' * 129}…"),
     ],
 )
 async def test_the_harness_keeps_why_no_scan_ran(
