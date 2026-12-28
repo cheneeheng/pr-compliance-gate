@@ -111,7 +111,7 @@ re-prompting a model.
 |---|---|---|
 | `GATE_MAX_CYCLES` | `2` | Total investigations per review. Automatic investigations and reviewer **Request more info** actions share this budget. When it is exhausted with open questions remaining, the review escalates with reason `max_cycles`. |
 | `GATE_SPECIALIST_TIMEOUT_S` | `60` | Per-specialist wall-clock budget. On timeout the review escalates with reason `timeout` — it never hangs. |
-| `GATE_MAX_DIFF_CHARS` | `20000` | Diff text is truncated to this length before being sent to a model. Raising it costs more tokens per call; lowering it can hide the relevant hunk from the reviewer agents. |
+| `GATE_MAX_DIFF_CHARS` | `20000` | Diff text is truncated to this length before being sent to a model. A review whose diff was cut always goes to a person, with reason `diff_truncated` and the names of the files. Raising it costs more tokens per call; lowering it sends more reviews to a person. |
 
 ## Investigator sub-agent budgets
 

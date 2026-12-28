@@ -69,8 +69,8 @@ semantics:
 
 - `merge_findings` — replaces a specialist's findings when it emits a fresh batch (so an
   investigation loop supersedes the prior round instead of accumulating stale `needs_more_context`
-  findings forever).
-- `coalesce_escalation` — first-write-wins, required because both specialists run in the same
+  findings forever). Specialists write a `FindingBatch`, not a list, so an empty batch clears too.
+- `coalesce_escalation` — the first reason stays and later details are appended, required because both specialists run in the same
   superstep and could both write the escalation channel concurrently.
 
 Flow (`graph/build.py` docstring is the authoritative wiring):
@@ -79,6 +79,7 @@ PRSource.resolve (handler) -> thread registered -> PRSource.load (background) ->
 intake -> human_gate            (escalation seeded by a failed load; the intake short-circuit)
 intake -> classify (Haiku) -> retrieve_policy -> risk_score (Haiku)
   score < GATE_RISK_THRESHOLD -> verdict(auto_approved)        [COST GATE #1: no Sonnet spend]
+                              -> human_gate when the diff was cut (`diff_truncated`)
   else -> {security, license} specialists (Sonnet, parallel)   -> reconcile
     reconcile routes to: investigate | human_gate | verdict
     investigate (Agent SDK) loops back to specialists          [COST GATE #2]
@@ -120,7 +121,9 @@ The demo arc (README "Demo script") exists to exercise them. Do not collapse the
 ### reconcile is the routing brain — pure Python, no LLM
 
 `graph/nodes/reconcile.py` computes the next route from accumulated findings + loop budget via a
-first-match-wins rule ladder, writing `state.route` for the conditional edge to read. Routing
+first-match-wins rule ladder, writing `state.route` for the conditional edge to read (`verdict` also
+reads it: unset means that no specialist ran). After a `request_info` it always returns to the human
+gate, because `verdict` maps every action except approve to `rejected`. Routing
 decisions live here, not in an LLM. `loop_count` is incremented **only** by the `investigate`
 node so a checkpoint resume can't double-count.
 
@@ -149,7 +152,7 @@ Key invariants:
   free to retry until the turn budget dies.
 - **Hard budgets** on turns / tool calls / per-file bytes (`GATE_INVESTIGATOR_*`).
 - **Never raises into the graph** — budget exhaustion or SDK error returns an inconclusive
-  `InvestigationReport`, so failure lands on a human at the gate, never in a stack trace.
+  `InvestigationReport` with `failed=True`, which reconcile escalates, so failure lands on a human at the gate, never in a stack trace.
 - The **harness owns the metrics** (`tool_calls_count`, `cost_estimate_usd`, `files_examined`);
   the model authors only narrative text in a final structured-output turn. Never trust metrics
   from model output.

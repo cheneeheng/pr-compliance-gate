@@ -28,6 +28,16 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 
 - A rule whose id did not start with `SEC`, `DATA` or `LIC` was given to no specialist.
 - A rule with no text below its heading was dropped in silence.
+- A review could end on a false result. These now go to a person, with a reason that names the cause:
+  a diff that was cut for size (`diff_truncated`, also below the risk threshold), a finding on a rule
+  the specialist was not given (`unknown_policy`), a failed investigation (`investigation_failed`),
+  and a block-level scan hit (`static_block`).
+- After **Request more info** the review always returns to that person. A clean second pass used to end
+  as `rejected`.
+- A specialist that reports nothing in a later pass clears its earlier findings.
+- When both specialists escalate, the escalation text names both causes.
+- The rationale says whether the rules were checked, the risk score against the limit, and that a pull
+  request never loaded.
 
 ### Removed
 

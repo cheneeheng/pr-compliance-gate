@@ -22,6 +22,7 @@ to your operator — see [`operations/OP-05-incident-runbook.md`](operations/OP-
 | Decision buttons never appear despite `awaiting_human` | The page missed a poll. | Click **← Reviews**, then reopen the review. |
 | Findings cite no policy id, or none at all | The change's `change_type` maps to no policy file, or the corpus is thin for it. | Operator issue: check `data/policies/index.yaml`. |
 | Escalation panel reads `pr_too_large` | The pull request has more changed files than `GATE_GH_MAX_FILES`. | Deliberate: the gate refuses rather than reviewing a subset. Split the PR, or ask your operator to raise the cap. |
+| Escalation panel reads `diff_truncated` | The diff is longer than `GATE_MAX_DIFF_CHARS`. The text names the files the models did not see whole. | Read those files yourself, split the PR, or ask your operator to raise the limit. |
 | Escalation panel reads `source_unavailable` | GitHub rate-limited the fetch, or the repository could not be cloned. | Retry the review later. If it repeats, it is an operator issue. |
 | Investigation shows `—` under Static analysis | Semgrep never ran on this review. | Not a failure. `no static findings` would mean it ran and found nothing. |
 | No **View trace** link on a review | Tracing is disabled, or the review predates it. | Expected when `GATE_OTEL_ENABLED=false`. |

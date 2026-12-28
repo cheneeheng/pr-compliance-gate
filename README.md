@@ -90,6 +90,7 @@ flowchart TD
     retrieve --> risk{"risk_score<br/>Haiku"}
 
     risk -->|"COST GATE 1<br/>low risk: no Sonnet spend"| verdict
+    risk -->|"low risk, but the diff was cut"| human
     risk -->|"at or above threshold"| specialists
 
     subgraph specialists ["specialists — Sonnet, parallel, timeout-wrapped"]
@@ -101,7 +102,7 @@ flowchart TD
     specialists --> reconcile{"reconcile<br/>pure-Python rule ladder"}
 
     reconcile -->|"COST GATE 2<br/>needs more context<br/>and loop budget remains"| investigate
-    reconcile -->|"blocking finding, timeout,<br/>budget exhausted, or disagreement"| human
+    reconcile -->|"blocking finding or scan hit, timeout,<br/>cut diff, unknown rule, failed investigation,<br/>budget exhausted, disagreement,<br/>or a person asked for more"| human
     reconcile -->|"clean"| verdict
 
     investigate["investigate<br/>Agent SDK sub-agent<br/>4 read-only sandboxed tools<br/>read_file · grep_repo · list_dir · run_semgrep<br/>hard turn / tool / byte budgets"] --> specialists
@@ -124,6 +125,10 @@ Green is the cheap path — Haiku, retrieval, and pure-Python routing. Orange is
 spent: the Sonnet specialists and the Agent SDK investigator. The two gates exist to keep traffic
 out of the orange band, and `reconcile` decides the route in plain Python, never with an LLM call.
 Every node checkpoints to SQLite, so the human gate can hold a review across a restart.
+
+An approval without a person is never given on a diff that was cut for size, on a finding that cites
+an unknown rule, or after a failed investigation. The rationale of each verdict says whether the
+rules were checked: below the threshold they are not.
 
 The **intake short-circuit** is the one edge that exists purely to save money: when the adapter
 could not load a PR at all — the diff is missing, so the outcome is already decided — the review
