@@ -47,7 +47,7 @@ your review is listed with status `done` and its risk level.
 
 **If it fails:** a red banner at the top of the page names the error. See
 [`troubleshooting.md`](troubleshooting.md); the most common causes are a missing
-`ANTHROPIC_API_KEY` and, for a GitHub PR URL, a missing or under-scoped `GATE_GITHUB_TOKEN`.
+`ANTHROPIC_API_KEY` and, for a private GitHub PR, a missing or under-scoped `GATE_GITHUB_TOKEN`.
 
 ## What you just exercised
 

@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
@@ -23,9 +24,9 @@ from gate.graph.checkpoint import use_state_allowlist
 from gate.graph.nodes import classify as classify_mod
 from gate.graph.nodes import specialists as specialists_mod
 from gate.graph.state import EscalationRecord, PRRef, ReviewState
-from gate.intake.sources import github_mcp, select_source
+from gate.intake.sources import PRPayload, select_source
 from gate.intake.sources.fixture import FixturePRSource
-from gate.intake.sources.github_mcp import GitHubMCPSource
+from gate.intake.sources.github import GitHubSource
 
 _URL = "https://github.com/acme/widgets/pull/42"
 _HEAD_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
@@ -36,7 +37,7 @@ _HEAD_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 
 def test_exactly_one_reference_is_required() -> None:
     assert isinstance(select_source("001_docs_typo", None)[0], FixturePRSource)
-    assert isinstance(select_source(None, _URL)[0], GitHubMCPSource)
+    assert isinstance(select_source(None, _URL)[0], GitHubSource)
 
     for both_or_neither in ((None, None), ("001_docs_typo", _URL)):
         with pytest.raises(InvalidPRRefError, match="exactly one"):
@@ -116,7 +117,7 @@ def _client(graph: Any) -> Iterator[TestClient]:
             yield
 
     app.router.lifespan_context = _lifespan
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         yield client
 
 
@@ -133,10 +134,10 @@ def stub_github(monkeypatch: pytest.MonkeyPatch) -> None:
         )
 
     async def _load(_self: Any, _ref_input: str, ref: PRRef | None) -> Any:
-        return github_mcp.PRPayload(ref=ref, pr_id="acme/widgets#42", diff="", files_changed=[])
+        return PRPayload(ref=ref, pr_id="acme/widgets#42", diff="", files_changed=[])
 
-    monkeypatch.setattr(GitHubMCPSource, "resolve", _resolve)
-    monkeypatch.setattr(GitHubMCPSource, "load", _load)
+    monkeypatch.setattr(GitHubSource, "resolve", _resolve)
+    monkeypatch.setattr(GitHubSource, "load", _load)
 
 
 def test_a_live_pr_url_starts_a_review_badged_as_github(stub_github: None) -> None:
@@ -165,4 +166,28 @@ def test_a_preflight_failure_creates_no_review_row(monkeypatch: pytest.MonkeyPat
     with _client(_FakeGraph()) as client:
         response = client.post("/api/reviews", json={"pr_url": "https://github.com/acme/x"})
         assert response.status_code == 422
+        assert client.get("/api/reviews").json() == []
+
+
+@pytest.mark.parametrize(
+    ("github_status", "status", "message"),
+    [
+        (404, 404, "not found"),
+        (401, 403, "GitHub rejected"),
+        (429, 503, "rate limit"),
+    ],
+)
+def test_a_github_refusal_is_a_clear_error_and_no_review_row(
+    monkeypatch: pytest.MonkeyPatch, github_status: int, status: int, message: str
+) -> None:
+    """The archived MCP server's failures reached the user as a bare 500."""
+
+    async def _refuse(_self: object, _request: httpx.Request) -> httpx.Response:
+        return httpx.Response(github_status)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", _refuse)
+    with _client(_FakeGraph()) as client:
+        response = client.post("/api/reviews", json={"pr_url": _URL})
+        assert response.status_code == status
+        assert message in response.json()["error"]
         assert client.get("/api/reviews").json() == []

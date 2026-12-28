@@ -7,8 +7,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 An agentic pipeline that reviews pull requests against organizational policy (security,
 licensing, data-handling) before merge. It is a **portfolio artifact** demonstrating
 production-grade agent orchestration — cost gating, failure modes, human-in-the-loop,
-observability — not a hosted product. Intake is from live GitHub (by PR URL, via the GitHub MCP
-server) *or* local fixtures; it is single-user with no auth and the GitHub token is read-only.
+observability — not a hosted product. Intake is from live GitHub (by PR URL, over GitHub's
+REST interface) *or* local fixtures; it is single-user with no auth and the GitHub token is
+read-only, and optional for a public PR.
 
 ## Commands
 
@@ -16,7 +17,7 @@ server) *or* local fixtures; it is single-user with no auth and the GitHub token
 uv sync --extra dev                       # install (plain `uv sync` skips the dev extra)
 uv run pre-commit install                 # once per clone: ruff check --fix + format on commit
 uv sync --extra semgrep                   # optional: the investigator's static-analysis tool
-cp .env.example .env                      # then set ANTHROPIC_API_KEY (+ GATE_GITHUB_TOKEN for live PRs)
+cp .env.example .env                      # then set ANTHROPIC_API_KEY (+ GATE_GITHUB_TOKEN for private PRs)
 docker compose -f docker-compose.langfuse.yml up -d   # optional: trace backend
 uv run uvicorn gate.api.app:app           # serve API + UI at http://127.0.0.1:8000
 # NOTE: no --reload. On Windows it selects a SelectorEventLoop, which cannot spawn a
@@ -27,7 +28,7 @@ uv run uvicorn gate.api.app:app           # serve API + UI at http://127.0.0.1:8
 uv run pytest                             # default suite — NO API calls, NO network
 uv run pytest --cov                       # same suite + coverage; fails under 100%
 uv run pytest -m llm                      # behavioral evals hitting the real Anthropic API (needs key)
-uv run pytest -m network                  # live GitHub smoke tests (needs GATE_GITHUB_TOKEN)
+uv run pytest -m "network and not llm"    # live GitHub intake: free, no token needed
 uv run pytest tests/unit/test_reconcile.py::test_name   # single test
 uv run ruff check . && uv run ruff format .
 uv run mypy src                           # strict mode
@@ -42,7 +43,7 @@ Tests are split by what they touch, `conftest.py` at the root applying to all th
 
 - `tests/unit/` — pure functions, no I/O and no graph (reducers, reconcile's rule ladder, the
   investigator's sandbox and tool closures, the fixture loader, model factories).
-- `tests/integration/` — real components wired together with only the LLM/SDK/MCP boundaries
+- `tests/integration/` — real components wired together with only the LLM/SDK/HTTP boundaries
   stubbed (graph nodes, the API against a fake graph, the investigator harness, the GitHub adapter
   against hand-captured JSON, the workspace clone against a local bare repo).
 - `tests/system/` — the `llm`- and `network`-marked `eval_*.py` files: the real pipeline against
@@ -109,6 +110,13 @@ intake -> classify (Haiku) -> retrieve_policy -> risk_score (Haiku)
   `resolve` is cheap, runs in the handler, and raises HTTP-mapped errors; `load` is slow, runs in
   the background task, and fails by returning an `EscalationRecord`. Collapsing them to one would
   force either a POST that blocks on a clone or a typo'd URL creating a review row.
+  `load` keeps the diff whole; only the nodes cut it, for a prompt.
+- **The GitHub token** goes into the `Authorization` header (`sources/github.py`) and the git
+  child's environment (`intake/workspace.py`), never into a URL, an argv, `.git/config`, a log or a
+  span. httpx quotes a malformed header value in its exception text, so report the exception's type
+  only and raise `from None`: a span records the text of a chained exception. Git runs on an
+  untrusted tree, so `_GIT_OPTIONS` turns off git-lfs and credential helpers. A workspace is a cache
+  hit only with the `.git/gate-complete` marker, never because `.git` exists.
 
 ### Two cost gates are the point of the design
 
@@ -144,10 +152,19 @@ Key invariants:
   the PR's workspace — a fixture's `repo/` snapshot or a live PR's clone, injected as
   `state.workspace_path`, **never derived from `pr_id`**. `resolve_in_sandbox` blocks `..`
   traversal and absolute-path escapes and is pure/module-level so it's unit-testable without the
-  SDK.
+  SDK. `grep_repo` walks the tree instead of taking a path, so it has its own guard: `_own_files`
+  skips `.git` and every link. Anything new that walks the workspace goes through it.
+- **Nothing but those four tools**: `ClaudeAgentOptions` sets `tools=[]`, `setting_sources=[]`,
+  `strict_mcp_config=True`, `cwd=<workspace>` and `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`.
+  `allowed_tools` alone only pre-approves. Never set `cwd` without `setting_sources=[]`: the CLI
+  would then run the hooks in the pull request's own `.claude/`. The attachments switch is there
+  because the CLI expands `@path` in a prompt into the file's content without any tool.
 - `run_semgrep` (`agents/tools/semgrep.py`) uses the committed `rules/` ruleset resolved through
   `paths.py` to an **absolute** path. Never `--config auto`: it fetches rules over the network at
-  run time, breaking the no-network sandbox and making results non-deterministic. A *failed* run
+  run time, breaking the no-network sandbox and making results non-deterministic. The pull request
+  must not silence it: `--disable-nosem`, plus a random ignore-file name because semgrep cannot
+  switch `.semgrepignore` off. `test_semgrep_suppressions.py` proves both against the real semgrep;
+  rerun it when the pin moves, since `--x-semgrepignore-filename` is experimental. A *failed* run
   still increments `semgrep_runs` and still spends a tool call — otherwise a broken scanner is
   free to retry until the turn budget dies.
 - **Hard budgets** on turns / tool calls / per-file bytes (`GATE_INVESTIGATOR_*`).
@@ -193,7 +210,10 @@ this survives process restarts.
   `repo/` snapshot. Changed-file paths are parsed from `diff --git` headers. Malformed fixtures
   fail loud with `FixtureError` (422), never a silently empty review.
 - **No CORS / no auth**: the FastAPI app serves the UI (`static/index.html`) same-origin. This is
-  deliberate for the single-user demo — do not add CORS middleware.
+  deliberate for the single-user demo — do not add CORS middleware. In place of a login,
+  `create_app` accepts only the host names `127.0.0.1` and `localhost` and refuses a non-GET request
+  with a foreign `Origin`. A `TestClient` therefore needs `base_url="http://127.0.0.1:8000"`; do not
+  add `testserver` to the allowed hosts.
 - Checkpointed sub-values may deserialize as **either dicts or Pydantic instances** — code that
   reads `snapshot.values` (e.g. `list_reviews`) must handle both.
 - **Checkpoint versioning**: `GATE_STATE_VERSION` is stamped into `checkpoints.db` and checked in

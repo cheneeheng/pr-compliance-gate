@@ -49,9 +49,8 @@ directory.
 
 | Var | Default | Purpose |
 |---|---|---|
-| `GATE_GITHUB_TOKEN` | *(empty)* | Read-only PAT: `contents:read` + `pull_requests:read`. No write scopes — the gate never comments, labels, or merges. Passed explicitly to the MCP subprocess, which inherits nothing from `.env`. |
-| `GATE_GH_MCP_COMMAND` | `npx -y @modelcontextprotocol/server-github` | The GitHub MCP server, launched as a stdio subprocess. |
-| `GATE_GH_MAX_FILES` | `300` | Above this, the review escalates with `pr_too_large` instead of reviewing part of the change. A compliance gate that silently misses files is worse than one that refuses. |
+| `GATE_GITHUB_TOKEN` | *(empty)* | Read-only PAT: `contents:read` + `pull_requests:read`. No write scopes — the gate never comments, labels, or merges. Optional for public pull requests, where it only raises GitHub's rate limit (60 requests an hour without it). Used for the REST requests and the clone; never written to a URL, a command line, `.git/config`, a log, or a trace. |
+| `GATE_GH_MAX_FILES` | `300` | Above this, the review escalates with `pr_too_large` instead of reviewing part of the change. A compliance gate that silently misses files is worse than one that refuses. Raising it past 300 does not help: GitHub serves no diff over 300 files or 20,000 lines, and that escalates with `pr_too_large` too. |
 
 ## Static analysis
 
@@ -122,7 +121,7 @@ returns an inconclusive report rather than raising an error.
 |---|---|---|
 | `GATE_INVESTIGATOR_MAX_TURNS` | `8` | Maximum model turns in the tool loop. |
 | `GATE_INVESTIGATOR_MAX_TOOL_CALLS` | `15` | Maximum read-only tool calls across the whole investigation, counting all four tools (`read_file`, `grep_repo`, `list_dir`, `run_semgrep`). An investigation that uses all of them goes to a person with reason `investigation_failed`. |
-| `GATE_INVESTIGATOR_MAX_FILE_CHARS` | `15000` | Maximum characters returned from any single file read. |
+| `GATE_INVESTIGATOR_MAX_FILE_CHARS` | `15000` | Maximum characters one tool call returns, for all four tools. Beyond it the middle is cut and marked. A `grep_repo` answer is cut at the end instead. |
 
 `GATE_SEMGREP_MAX_RUNS` (see [Static analysis](#static-analysis)) is a *second, narrower* ceiling
 on top of this one: a scan must satisfy both. A semgrep run is never exempt from the tool-call

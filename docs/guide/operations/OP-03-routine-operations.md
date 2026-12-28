@@ -119,7 +119,7 @@ curl -i -X POST http://127.0.0.1:8000/api/reviews \
 uv run pytest          # unit + integration; no API calls, no key needed
 uv run pytest --cov    # same, with coverage; fails below 100% of src/gate
 uv run pytest -m llm   # behavioural evals against the real API — costs money, needs a key
-uv run pytest -m network  # live GitHub smoke tests — needs GATE_GITHUB_TOKEN
+uv run pytest -m "network and not llm"  # live GitHub intake — free, no token needed
 ```
 
 The default run is safe to execute at any time: it injects a dummy key, redirects storage to

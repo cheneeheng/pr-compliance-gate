@@ -8,14 +8,17 @@ inconclusive report so the review lands on a human, never in a stack trace.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from typing import Any
 
 import pytest
+from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 
 from gate.agents.investigator import _InvestigationAnswer, run_investigation
 from gate.config import Settings, get_settings
 from gate.graph.state import Finding, ReviewState, Severity, Specialty
 from gate.llm.models import effort_for
+from gate.paths import repo_snapshot_dir
 
 _PR_ID = "003_auth_change"  # the one fixture with a real repo snapshot to read
 
@@ -109,6 +112,29 @@ async def test_an_investigation_that_used_its_whole_tool_budget_is_a_failed_one(
     assert report.failed is failed
     assert ("all 15 tool calls were used" in report.summary) is failed
     assert "signature check intact" in report.summary  # the partial answer stays readable
+
+
+async def test_the_agent_gets_only_the_gates_own_tools_and_none_of_the_operators_setup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Asserted on the command line the SDK builds, because the CLI's defaults are the hole: a flag
+    that is not on it means every built-in tool, the operator's settings and MCP servers, and the
+    pull request's own CLAUDE.md and .claude hooks."""
+    query = _fake_query(ResultMessage(0.0))
+    monkeypatch.setattr("gate.agents.investigator.query", query)
+    monkeypatch.setattr("gate.agents.investigator.structured_call", _answer)
+
+    await run_investigation(_state(), get_settings())
+
+    _, options = query.seen  # type: ignore[attr-defined]
+    argv = SubprocessCLITransport("", replace(options, cli_path="claude"))._build_command()
+    assert argv[argv.index("--tools") + 1] == ""  # no built-in tool
+    assert "--setting-sources=" in argv  # no settings, hooks, plugins or CLAUDE.md, from anywhere
+    assert "--strict-mcp-config" in argv
+    assert options.cwd == repo_snapshot_dir(_PR_ID).resolve()
+    # The CLI replaces `@path` in a prompt with that file's content, tools or no tools, and the
+    # prompt carries file names the pull request's author chose.
+    assert options.env["CLAUDE_CODE_DISABLE_ATTACHMENTS"] == "1"
 
 
 async def test_an_sdk_failure_comes_back_as_an_inconclusive_report(

@@ -140,13 +140,14 @@ These are deliberate: a config error fails the *process*, not a review halfway t
 
 **Diagnosis:** read the reason.
 
-- `pr_too_large` — the PR has more changed files than `GATE_GH_MAX_FILES`. The gate refuses
+- `pr_too_large` — the PR has more changed files than `GATE_GH_MAX_FILES`, or GitHub will not serve
+  its diff whole (over 300 files or 20,000 lines). The gate refuses
   rather than reviewing a subset; a compliance gate that silently misses files is worse than one
   that stops.
-- `source_unavailable` — GitHub rate-limited the fetch after three jittered retries, or the
-  shallow clone failed. The detail text carries the underlying message.
+- `source_unavailable` — GitHub rate-limited the fetch through three jittered attempts, could not
+  be reached, or the shallow clone failed. The detail text carries the underlying message.
 
-**Remediation:** for `pr_too_large`, split the PR or raise the cap deliberately. For
+**Remediation:** for `pr_too_large`, split the PR, or raise the cap deliberately up to 300. For
 `source_unavailable`, retry later; if it repeats, check the token and that `git` is on `PATH`.
 
 **Verify:** a re-run of the same URL reaches `classify` rather than short-circuiting.
@@ -191,6 +192,23 @@ installed. `unsupported event loop` means the server was started with `--reload`
 
 > Not an outage. This degrades the investigator's evidence, it does not fail the review — which is
 > why it appears as a tool result rather than an error.
+
+---
+
+## A live pull request is refused before a review starts
+
+**Detection:** the UI banner reads `Failed to start review: …`, no review row appears, and the log
+has a `gate_error` line.
+
+| Status | Message starts with | Fix |
+|---|---|---|
+| `404` | `pull request or repository not found, or …` | Check the URL. GitHub gives this same answer for a private repository, so the rest of the message says whether `GATE_GITHUB_TOKEN` is unset or cannot read it. |
+| `403` | `GitHub rejected GATE_GITHUB_TOKEN` | Replace the token: it is mistyped, expired or revoked. This stops public pull requests too. |
+| `403` | `GitHub refused access to this pull request` | Give the token `contents:read` and `pull_requests:read` on the repository. |
+| `503` | `GitHub rate limit reached` | Wait, or set a token if there is none. |
+| `503` | `could not reach GitHub`, `GitHub answered 5xx` | Check outbound HTTPS to `api.github.com`, then retry. |
+
+**Verify:** the same URL creates a review row with a `github` badge.
 
 ---
 

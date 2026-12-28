@@ -1,7 +1,9 @@
 """FastAPI application: lifespan, middleware, exception handlers, static serving.
 
 The UI is served by this same app (same origin) — no CORS middleware is needed, and none is
-added. No auth: single-user local demo (deferred, see the plan's out-of-scope list).
+added. No auth: single-user local demo (deferred, see the plan's out-of-scope list). What stands in
+for it is that only this machine may call: the host name must be a local one, and a request that
+changes something must not come from another site's page.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from gate.api.routes import router
 from gate.config import get_settings
@@ -26,6 +29,7 @@ from gate.errors import (
     ReviewNotFoundError,
     SourceForbiddenError,
     SourceNotFoundError,
+    SourceUnavailableError,
 )
 from gate.graph.build import compile_graph
 from gate.graph.checkpoint import check_state_version, use_state_allowlist
@@ -43,6 +47,7 @@ _STATUS_FOR_ERROR: dict[type[GateError], int] = {
     ReviewNotFoundError: 404,
     SourceNotFoundError: 404,
     NoPendingDecisionError: 409,
+    SourceUnavailableError: 503,
 }
 
 
@@ -89,6 +94,24 @@ async def _drain(tasks: set[asyncio.Task[None]]) -> None:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="PR Compliance Gate", lifespan=lifespan)
+
+    # Added first means innermost: a request passes the correlation id, then the host check, then
+    # the origin check, so a refusal still carries an id and the origin check can trust `Host`.
+    @app.middleware("http")
+    async def same_origin_mw(request: Request, call_next):  # type: ignore[no-untyped-def]
+        origin = request.headers.get("origin")
+        own = f"{request.url.scheme}://{request.headers.get('host')}"
+        if request.method not in ("GET", "HEAD") and origin not in (None, own):
+            log.info("cross_origin_refused", origin=origin)
+            return JSONResponse(
+                status_code=403,
+                content={"error": f"requests from another origin are refused: {origin}"},
+            )
+        return await call_next(request)
+
+    # Without this a page can point its own host name at 127.0.0.1 (DNS rebinding) and the browser
+    # treats this API, stored diffs and approvals included, as that page's own.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.middleware("http")
     async def correlation_id_mw(request: Request, call_next):  # type: ignore[no-untyped-def]

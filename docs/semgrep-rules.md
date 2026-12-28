@@ -218,6 +218,13 @@ scanned", and that distinction is exactly what a reviewer needs.
   local directory is the only permitted config.
 - **The config path is absolute**, resolved through [`paths.py`](../src/gate/paths.py). A relative
   `rules/` re-introduces the CWD assumption the asset resolver exists to kill.
+- **The pull request cannot silence the scan.** Semgrep obeys two things in the tree it scans: an
+  inline `nosemgrep` comment and a `.semgrepignore` file. Both belong to the author under review.
+  `--disable-nosem` turns off the first. The second has no off switch, so
+  `--x-semgrepignore-filename` points semgrep at a random name that no pull request can commit in
+  advance. That flag is experimental, which the exact version pin makes acceptable:
+  `tests/integration/test_semgrep_suppressions.py` runs the real scanner and fails if it stops
+  working.
 - **A tool inside the agent loop, not a graph node.** LangGraph still sees one `investigate` node;
   the Agent SDK owns the inner loop. A fifth graph node would have blurred that.
 - **Semgrep is not exempt from the tool-call budget** just because it is deterministic
@@ -226,7 +233,7 @@ scanned", and that distinction is exactly what a reviewer needs.
   scanner is free to retry, and the agent — told the tool is available — burns its turn budget on
   it instead of falling back to `read_file`.
 - **The order of the guardrails is itself the contract**
-  ([`agents/investigator.py:197`](../src/gate/agents/investigator.py)): budget check,
+  ([`run_semgrep_tool`](../src/gate/agents/investigator.py)): budget check,
   `tool_calls += 1`, run cap, sandbox path check, `semgrep_runs += 1`, scan. Three properties come
   from the order alone — a *refused* call is not counted, so `tool_calls` can never exceed its cap;
   an over-budget scan attempt still costs a tool call; and a path outside the sandbox costs a tool
@@ -260,6 +267,9 @@ scanned", and that distinction is exactly what a reviewer needs.
   in a variable called `v`).
 - **Four rules.** The ruleset covers three SEC policies and one DATA policy. It is a demonstration
   that the tool is wired correctly and produces citable output, not a comprehensive corpus.
+- **Semgrep's own skip list still applies.** A scan of the whole workspace passes over folders such
+  as `tests/` and `vendor/` and over files larger than 1 MB, and does not say so. In a clone, naming
+  such a folder as the scan path does not help. Naming one file in it does.
 - **`GATE_SEMGREP_MAX_RUNS = 2`.** An investigation cannot scan more than twice, so a very large
   workspace cannot be swept directory by directory.
 

@@ -106,6 +106,19 @@ async def test_the_ruleset_is_passed_as_a_resolved_absolute_path(
     assert "shell" not in captured["kwargs"]  # fixed argv, never a shell
 
 
+async def test_the_ignore_file_name_cannot_be_known_in_advance(
+    workspace: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """This repository is public: a fixed name would be the next file a pull request commits."""
+    names = set()
+    for _ in range(2):
+        captured = _stub(monkeypatch, _Proc(b'{"results": []}', returncode=0))
+        await run_semgrep(workspace, workspace, settings)
+        names |= {a for a in captured["argv"] if a.startswith("--x-semgrepignore-filename=")}
+
+    assert len(names) == 2
+
+
 async def test_results_are_shaped_down_to_what_the_agent_needs(
     workspace: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:

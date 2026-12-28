@@ -10,13 +10,17 @@ Base URL: `http://127.0.0.1:8000`. No authentication, no CORS, same-origin UI.
 |---|---|---|---|---|
 | `GET` | `/` | Serve the UI. | `200` HTML | — |
 | `GET` | `/api/prs` | List available sample PRs. Malformed fixtures are omitted. | `200` array of `{pr_id, title, files_changed_count}` | — |
-| `POST` | `/api/reviews` | Start a review. Body: exactly one of `{"pr_id": "003_auth_change"}` or `{"pr_url": "https://github.com/owner/repo/pull/123"}`. | `200 {"thread_id": "…"}` | `422` malformed/unknown fixture, bad URL, or both/neither field; `403` token lacks scope; `404` repo or PR not found |
+| `POST` | `/api/reviews` | Start a review. Body: exactly one of `{"pr_id": "003_auth_change"}` or `{"pr_url": "https://github.com/owner/repo/pull/123"}`. | `200 {"thread_id": "…"}` | `422` malformed/unknown fixture, bad URL, or both/neither field; `403` GitHub rejected the token or it lacks scope; `404` repo or PR not found, or private and not readable with this token; `503` GitHub is rate limiting or could not be reached |
 | `GET` | `/api/reviews` | List reviews known to this process. | `200` array of `{thread_id, pr_id, source, status, risk_level}` | — |
 | `GET` | `/api/reviews/{thread_id}` | Full review state plus `status` and `langfuse_ui_base`. | `200` object | `404` unknown thread |
 | `GET` | `/api/reviews/{thread_id}/pending` | The packet awaiting a human decision. | `200` packet, or `204` if nothing is pending | `404` unknown thread |
 | `POST` | `/api/reviews/{thread_id}/decision` | Submit a decision. Body: `{"action": "approve", "note": ""}`. | `200 {"status": "resumed"}` | `404` unknown thread; `409` no pending decision |
 
-Error responses are `{"error": "<message>"}`. Request bodies reject unknown fields.
+The server answers only when it is addressed as `127.0.0.1` or `localhost`. Any other host name gets
+`400` with the plain text `Invalid host header`. A `POST` whose `Origin` header names another site
+gets `403`. A client that sends no `Origin`, such as `curl`, is served.
+
+Other error responses are `{"error": "<message>"}`. Request bodies reject unknown fields.
 
 Every request accepts and echoes an `X-Correlation-ID` header; one is generated if absent.
 
@@ -177,6 +181,13 @@ adapter, never derived from `pr_id`. Relative traversal (`..`) and absolute path
 There is no write, network, or shell access — `run_semgrep` uses a committed local ruleset, never
 `--config auto`, so the scan stays offline and reproducible.
 
+`grep_repo` skips `.git` and links, and reads at most 1 MB per file and 50 MB per search. When it
+stops at one of those limits, its answer starts with a line that says the search is incomplete.
+
+The Claude Code CLI that runs the sub-agent starts isolated: no built-in tools, none of your own
+Claude Code settings, hooks, plugins or MCP servers, and no `CLAUDE.md` or `.claude/` from the pull
+request. An organization's managed Claude Code settings on the machine still apply.
+
 Turn, tool-call, per-file byte, and semgrep run/result budgets are enforced by the harness, and the
 harness — not the model — reports the tool-call count, semgrep run count, cost estimate, static
 findings, and list of files examined. A failed semgrep run still spends a run and a tool call, so a
@@ -213,7 +224,7 @@ Present only when `GATE_OTEL_ENABLED=true`. Use these to write filter queries in
 | `gate.investigator.run` | One per investigation. |
 | `gate.investigator.turn` | One per turn of the sub-agent's loop. |
 | `gate.investigator.tool.<tool>` | One per sandboxed tool call. |
-| `gate.mcp.<tool>` | One per GitHub MCP tool call. |
+| `gate.github.<request>` | One per GitHub request: `pull`, `files` (one per page), `diff`. |
 
 | Attribute | On | Meaning |
 |---|---|---|

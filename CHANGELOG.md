@@ -17,12 +17,20 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - **Your own rules.** `GATE_EXTRA_POLICY_DIR` names a folder of rule files that are checked next to
   the predefined ones, whatever the kind of change. A folder that cannot be read or holds no rule,
   a heading without an id, and an id used twice stop the start with the cause.
+- A free live check of the GitHub intake, `uv run pytest -m "network and not llm"`, which loads one
+  real public pull request with no token and no model call.
 
 ### Changed
 
 - Rule ids such as `SOC2-01`, `ISO27001-01`, `GDPR-ART-05` and `SEC-4` are accepted, and the error for
   a bad id shows the allowed form. An id with a longer tail, such as `SEC-01.2`, is now refused
   instead of being read as `SEC-01`.
+- Live intake reads GitHub over its REST interface with `httpx` instead of launching an MCP server,
+  so Node and `npx` are no longer needed. The spans `gate.mcp.<tool>` are now
+  `gate.github.<request>`.
+- `GATE_GITHUB_TOKEN` is optional for a public pull request.
+- Live intake keeps the diff whole. `GATE_MAX_DIFF_CHARS` cuts it only for a prompt.
+- Live intake needs `git` 2.31 or newer.
 
 ### Fixed
 
@@ -41,9 +49,44 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - When both specialists escalate, the escalation text names both causes.
 - The rationale says whether the rules were checked, the risk score against the limit, and that a pull
   request never loaded.
+- A real GitHub pull request can be reviewed with the default settings. The default MCP server was
+  archived, refused the gate's requests and had no diff tool, and every failure was a bare `500`.
+- A missing, rejected or under-scoped token, a pull request that does not exist, and a rate limit
+  each give an error that names the cause.
+- A diff GitHub refuses to serve whole escalates as `pr_too_large`.
+- A private repository can be cloned, and git fails instead of waiting at a prompt.
+- A clone interrupted before its checkout is no longer reused as an empty, finished workspace, and
+  two reviews of the same commit no longer collide over one directory. Workspaces cached by an
+  earlier version are cloned again once.
+
+### Security
+
+- git-lfs no longer runs on a pull request's tree, where a committed `.lfsconfig` could make the
+  gate's machine send requests to a host of the author's choice.
+- The GitHub token is no longer handed to an unpinned npm package.
+- The investigator gets only its four own tools. Before, the Claude Code CLI behind the Agent SDK
+  also offered every built-in tool, loaded the operator's settings, hooks, plugins and MCP servers,
+  and replaced `@path` in the prompt, which lists the pull request's file names, with the content
+  of that file. All of it is off now, and the CLI runs in the pull request's copy without loading a
+  `CLAUDE.md` or `.claude/` that the copy brings.
+- `grep_repo` no longer follows a link out of the pull request's copy, which could return lines of
+  the server's own `.env`. It also skips `.git`, reads at most 1 MB per file and 50 MB per search,
+  says so when it stopped short, keeps its answer within `GATE_INVESTIGATOR_MAX_FILE_CHARS`, and no
+  longer blocks the server while it runs.
+- `list_dir` and `run_semgrep` answers are cut at `GATE_INVESTIGATOR_MAX_FILE_CHARS` too, so no
+  tool call can flood the investigator's context.
+- The semgrep scan ignores `nosemgrep` comments and a `.semgrepignore` that the pull request
+  brings. Either one turned a scan with findings into a clean one.
+- The API answers only to the host names `127.0.0.1` and `localhost`, with `400` for any other, and
+  refuses a request that changes something and comes from another origin with `403`. Before, a web
+  page could point its own name at the local server, read stored diffs and approve a review.
+- The trace backend's ports 3000 and 9090 are bound to `127.0.0.1`. They were open to the whole
+  network with the login that `docker-compose.langfuse.yml` commits. Run
+  `docker compose -f docker-compose.langfuse.yml up -d` again to apply it to a running stack.
 
 ### Removed
 
+- `GATE_GH_MCP_COMMAND` and the direct `mcp` dependency. The setting is ignored if still present.
 - Stop tracking the `.agents_workspace/` planning material (iteration plans, `ARCHITECTURE.md`,
   the decision log, the v2 backlog) in this repository. Code comments that cite `ITER_*`,
   `SKELETON` or `DECISION_LOG` entries refer to those files, which remain in the history up to
