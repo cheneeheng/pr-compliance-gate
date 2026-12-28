@@ -31,7 +31,7 @@ Read the panels bottom-up from the verdict:
 
 ## Common patterns
 
-- **`auto_approved`, `every rule was checked, 7 passed`** — the clean path. Empty Findings, Investigation
+- **`auto_approved`, `7 rule(s) checked, 7 passed`** — the clean path. Empty Findings, Investigation
   and Escalation panels are normal here.
 - **`auto_approved` with a `warning`** — a `warn` finding does not stop a review, so read it.
 - **`approved` with a `broken` rule** — a human overrode the specialist. The rule stays `broken` in the

@@ -34,7 +34,7 @@ def test_derive_level_splits_on_the_configured_bounds() -> None:
 async def test_verdict_auto_approves_when_no_human_was_involved() -> None:
     update = await verdict(ReviewState(pr_id="t", rule_results=[_result("passed", "SEC-01")]))
     assert update["verdict"].outcome == Outcome.auto_approved
-    assert update["verdict"].rationale == "Auto-approved: every rule was checked, 1 passed."
+    assert update["verdict"].rationale == "Auto-approved: 1 rule(s) checked, 1 passed."
 
 
 async def test_verdict_maps_the_human_action_and_quotes_the_note() -> None:
@@ -48,6 +48,17 @@ async def test_verdict_maps_the_human_action_and_quotes_the_note() -> None:
     rationale = update["verdict"].rationale
     assert "2 broken (SEC-01, LIC-02)" in rationale
     assert "Reviewer note: copyleft" in rationale
+
+
+async def test_a_review_that_holds_only_some_rules_does_not_claim_to_have_checked_all() -> None:
+    """One paused before every rule was read holds only the rules of its kind of change."""
+    state = ReviewState(
+        pr_id="t",
+        rule_results=[_result("passed", "SEC-01"), _result("warning", "SEC-02")],
+        human_decision=HumanDecision(action=DecisionAction.approve),
+    )
+    rationale = (await verdict(state))["verdict"].rationale
+    assert rationale == "Human approve: 2 rule(s) checked, 1 passed, 1 warning (SEC-02)."
 
 
 async def test_verdict_omits_an_empty_note() -> None:

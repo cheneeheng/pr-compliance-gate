@@ -163,9 +163,7 @@ async def test_an_approval_by_the_gate_counts_the_results_and_names_the_warnings
     )
     verdict = (await pipeline.run())["verdict"]
     assert verdict.outcome == Outcome.auto_approved
-    assert verdict.rationale == (
-        "Auto-approved: every rule was checked, 6 passed, 1 warning (SEC-01)."
-    )
+    assert verdict.rationale == ("Auto-approved: 7 rule(s) checked, 6 passed, 1 warning (SEC-01).")
 
 
 async def test_a_person_s_approval_names_what_stopped_the_review(pipeline: Any) -> None:
@@ -175,7 +173,7 @@ async def test_a_person_s_approval_names_what_stopped_the_review(pipeline: Any) 
     )
     await pipeline.run()
     verdict = (await pipeline.decide("approve", "fine"))["verdict"]
-    assert "every rule was checked" not in verdict.rationale
+    assert "checked" not in verdict.rationale
     assert "7 undecided (SEC-01, SEC-02, SEC-03, LIC-01, LIC-02, DATA-01, DATA-03)" in (
         verdict.rationale
     )

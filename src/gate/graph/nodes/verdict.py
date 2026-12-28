@@ -35,7 +35,8 @@ def _what_was_checked(state: ReviewState) -> str:
             counts.append(f"{len(ids)} {outcome.value}{named}")
     checked = ", ".join(counts) or "no rule has a result"
     if counts and all(r.result != RuleOutcome.undecided for r in state.rule_results):
-        checked = f"every rule was checked, {checked}"
+        # The number, not "every rule": a review paused by an older version holds only some of them.
+        checked = f"{len(state.rule_results)} rule(s) checked, {checked}"
     if escalation is not None:
         checked += f"; sent to a person because {escalation.detail}"
     return checked
