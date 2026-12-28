@@ -20,6 +20,7 @@ from gate.config import Settings, settings_without_dotenv, use_settings
 from gate.errors import GateError, ReviewError
 from gate.graph.build import compile_graph
 from gate.graph.checkpoint import use_state_allowlist
+from gate.graph.results import unsettled
 from gate.graph.state import RuleOutcome, RuleResult
 from gate.intake.retrieval import validate_policy_index
 from gate.intake.sources import GitHubSource, seeded_state
@@ -103,4 +104,7 @@ async def _review(pr_url: str, settings: Settings) -> list[RuleResult]:
         values = await graph.ainvoke(state, {"configurable": {"thread_id": thread_id}})
         set_run_outcome_attributes(span, values)
     results: list[RuleResult] = values["rule_results"]
+    if "__interrupt__" in values and not unsettled(results):
+        # No known case. The caller sees only the results, and these would say that all is well.
+        raise ReviewError("the review waits for a person, but no rule says why")
     return results

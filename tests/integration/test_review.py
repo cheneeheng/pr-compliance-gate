@@ -20,7 +20,7 @@ from gate.config import get_settings
 from gate.graph.nodes import classify as classify_mod
 from gate.graph.nodes import specialists as specialists_mod
 from gate.graph.state import Severity
-from gate.review import ReviewError, RuleOutcome, review_pull_request
+from gate.review import ReviewError, RuleOutcome, RuleResult, review_pull_request
 from gate.telemetry import tracing
 
 PREDEFINED = ["SEC-01", "SEC-02", "SEC-03", "LIC-01", "LIC-02", "DATA-01", "DATA-03"]
@@ -219,6 +219,24 @@ def test_the_rules_of_a_check_that_ran_out_of_time_come_back_as_undecided(
         "LIC-01",
         "LIC-02",
     }
+
+
+def test_a_review_that_waits_for_a_person_is_never_returned_as_clean(
+    pipeline: Any, pull_request: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No such case is known. The results alone would tell a caller that all is well."""
+    results = [RuleResult(policy_id="SEC-01", result=RuleOutcome.passed, reason="r")]
+
+    class _Graph:
+        async def ainvoke(self, _state: Any, _config: Any) -> dict[str, Any]:
+            return {"rule_results": results, "__interrupt__": [object()]}
+
+    monkeypatch.setattr("gate.review.compile_graph", lambda _saver: _Graph())
+    with pytest.raises(ReviewError, match="waits for a person, but no rule says why"):
+        review_pull_request(pull_request.url)
+
+    results[0] = RuleResult(policy_id="SEC-01", result=RuleOutcome.broken, reason="r")
+    assert review_pull_request(pull_request.url) == results
 
 
 # ---- a pull request cannot change its own review -------------------------------------------------
