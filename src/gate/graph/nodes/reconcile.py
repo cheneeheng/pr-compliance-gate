@@ -5,6 +5,7 @@ Computes the next route from the accumulated specialist findings and loop budget
 
 1. escalation already present (e.g. a specialist timeout) -> human_gate
 2. any block-severity finding                             -> human_gate
+   or a block-severity scan hit                           -> escalate -> human_gate
    or the last investigation failed                       -> escalate -> human_gate
 3. needs_more_context and loop budget remains             -> investigate
 4. needs_more_context and loop budget exhausted           -> escalate(max_cycles) -> human_gate
@@ -66,6 +67,15 @@ async def reconcile(state: ReviewState) -> dict[str, object]:
     # Rule 2: any hard block routes straight to the human.
     if any(f.severity == Severity.block for f in findings):
         return _route(state, ROUTE_HUMAN_GATE)
+
+    # Rule 2, continued: the scan is a fixed pattern, so no model may talk a block-level hit away.
+    hits = state.investigation.static_analysis if state.investigation is not None else []
+    blocking = [f"{h.rule_id} at {h.path}:{h.line}" for h in hits if h.severity == Severity.block]
+    if blocking:
+        detail = f"the static scan found a blocking match: {', '.join(blocking)}"
+        return _route(
+            state, ROUTE_HUMAN_GATE, EscalationRecord(reason="static_block", detail=detail)
+        )
 
     # Rule 2, continued: a failed investigation answered nothing. A retry would fail too.
     if state.investigation is not None and state.investigation.failed:

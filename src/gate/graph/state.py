@@ -57,6 +57,7 @@ class EscalationReason(StrEnum):
     # A specialist cited a rule it was not given, so its judgement rests on nothing.
     unknown_policy = "unknown_policy"
     investigation_failed = "investigation_failed"
+    static_block = "static_block"
 
 
 class DecisionAction(StrEnum):

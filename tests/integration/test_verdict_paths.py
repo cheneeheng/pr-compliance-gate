@@ -6,7 +6,14 @@ from typing import Any
 
 import pytest
 
-from gate.graph.state import Finding, InvestigationReport, Outcome, Severity, Specialty
+from gate.graph.state import (
+    Finding,
+    InvestigationReport,
+    Outcome,
+    Severity,
+    Specialty,
+    StaticFinding,
+)
 
 
 @pytest.mark.parametrize("node", ["classify", "risk", "security", "license"])
@@ -98,3 +105,22 @@ async def test_a_failed_investigation_goes_to_a_person_and_is_not_repeated(pipel
     assert values["waits"] and pipeline.rounds == 1
     assert values["escalation"].reason == "investigation_failed"
     assert "boom" in values["escalation"].detail
+
+
+@pytest.mark.parametrize(("severity", "waits"), [(Severity.block, True), (Severity.warn, False)])
+async def test_a_block_level_scan_hit_goes_to_a_person(
+    pipeline: Any, severity: Severity, waits: bool
+) -> None:
+    """Also when the specialists then call the change harmless."""
+    hit = StaticFinding(rule_id="r.sec-02", severity=severity, path="a.py", line=7, message="m")
+    pipeline.report = InvestigationReport(summary="all fine", static_analysis=[hit])
+    pipeline.findings = lambda specialty, rounds: (
+        [pipeline.finding(severity=Severity.info, needs_more_context=rounds == 0)]
+        if specialty == "security"
+        else []
+    )
+    values = await pipeline.run()
+    assert values["waits"] is waits
+    if waits:
+        assert values["escalation"].reason == "static_block"
+        assert "r.sec-02 at a.py:7" in values["escalation"].detail
