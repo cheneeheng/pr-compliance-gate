@@ -20,7 +20,6 @@ import re
 from pathlib import Path
 
 import yaml
-from langchain_text_splitters import MarkdownHeaderTextSplitter
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from gate.config import Settings, get_settings
@@ -28,12 +27,18 @@ from gate.errors import PolicyIndexError
 from gate.graph.state import ChangeType, Classification, PolicyChunk
 from gate.paths import POLICIES_DIR, POLICY_INDEX
 
-# Leading token of a policy heading, e.g. "SEC-01" in "SEC-01 — No new network egress".
-_POLICY_ID = re.compile(r"^([A-Z]{2,6}-\d{2,3})\b")
+# Leading token of a policy heading, e.g. "SEC-01" in "SEC-01 — No new network egress". The
+# lookahead refuses a longer token instead of cutting it, so "SEC-01.2" is never read as "SEC-01".
+_POLICY_ID = re.compile(r"([A-Z][A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]+)(?![\w-]|\.\w)")
+_ID_FORM = (
+    "capital letters and digits in parts joined by '-', the last part a number, "
+    "for example SEC-4, SOC2-01 or GDPR-ART-05"
+)
 
-# Split on `##` only. The `#` document title is not a policy heading; text before the first `##`
-# is preamble and yields a section-less document, which is skipped.
-_SPLITTER = MarkdownHeaderTextSplitter(headers_to_split_on=[("##", "section")])
+# Split on `##` only. What stands before the first one is the document title and preamble.
+# less-code: a `##` line inside a code block also counts as a heading. It then fails the start for
+# having no id, so nothing is lost in silence. Parse the Markdown if rules need such examples.
+_HEADING = re.compile(r"^ {0,3}##(?!#)", re.MULTILINE)
 
 # Whole-token, case-folded matching for keyword overrides. `touched_areas` entries are short noun
 # phrases, so `auth` must match "auth module" but not "author metadata"; substring matching would
@@ -83,17 +88,18 @@ def _chunks_for(source_file: str) -> list[PolicyChunk]:
     except OSError as exc:
         raise PolicyIndexError(f"policy file {source_file!r} is missing or unreadable") from exc
     chunks: list[PolicyChunk] = []
-    for section in _SPLITTER.split_text(text):
-        heading = str(section.metadata.get("section", "")).strip()
-        if not heading:
-            continue  # preamble before the first `##` — not a policy heading
+    for section in _HEADING.split(text)[1:]:
+        heading, _, body = section.strip().partition("\n")
         match = _POLICY_ID.match(heading)
         if match is None:
             # Specialists cite policy_id; an unlabelled chunk breaks that contract silently.
-            raise PolicyIndexError(f"heading {heading!r} in {source_file} has no policy id")
+            raise PolicyIndexError(
+                f"heading {heading!r} in {source_file} has no policy id. "
+                f"Start it with an id: {_ID_FORM}"
+            )
         chunks.append(
             PolicyChunk(
-                text=f"{heading}\n{section.page_content}".strip(),
+                text=f"{heading}\n{body.strip()}".strip(),
                 policy_id=match.group(1),
                 source_file=source_file,
             )

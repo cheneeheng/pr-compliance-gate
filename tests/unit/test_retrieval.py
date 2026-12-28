@@ -136,6 +136,37 @@ def test_retrieval_returns_chunks_in_file_then_document_order(corpus: Path) -> N
     assert "Preamble" not in "".join(c.text for c in chunks)
 
 
+@pytest.mark.parametrize(
+    "policy_id", ["SOC2-01", "ISO27001-01", "GDPR-ART-05", "SEC-4", "SEC-01", "DATA-100"]
+)
+def test_common_rule_ids_are_accepted(corpus: Path, policy_id: str) -> None:
+    (corpus / "data-handling.md").write_text(f"## {policy_id} — A rule\n\nText.\n", "utf-8")
+    chunks = retrieve(_classification("docs", "logging"), _settings(corpus))
+    assert [c.policy_id for c in chunks] == [policy_id]
+
+
+@pytest.mark.parametrize(
+    "heading", ["Appendix", "sec-01 — x", "SEC — x", "SEC01 — x", "SEC-01.2 — x", "SEC-01-A — x"]
+)
+def test_a_bad_id_is_refused_and_the_error_shows_the_allowed_form(
+    corpus: Path, heading: str
+) -> None:
+    (corpus / "licensing.md").write_text(f"## {heading}\n\nText.\n", encoding="utf-8")
+    with pytest.raises(PolicyIndexError) as caught:
+        validate_policy_index(_settings(corpus))
+    message = str(caught.value)
+    assert repr(heading) in message and "licensing.md" in message
+    assert "for example SEC-4, SOC2-01 or GDPR-ART-05" in message
+
+
+def test_a_rule_that_is_only_a_heading_is_kept(corpus: Path) -> None:
+    (corpus / "data-handling.md").write_text(
+        "## DATA-01 — No PII in logs\n## DATA-02 — No PII in URLs\n", encoding="utf-8"
+    )
+    chunks = retrieve(_classification("docs", "logging"), _settings(corpus))
+    assert [c.text for c in chunks] == ["DATA-01 — No PII in logs", "DATA-02 — No PII in URLs"]
+
+
 def test_retrieval_resolves_settings_itself_when_not_given_any() -> None:
     assert retrieve(_classification("code"))  # real corpus via get_settings()
 
