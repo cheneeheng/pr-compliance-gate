@@ -284,14 +284,29 @@ def _rule_table(checks: list[_Check]) -> list[str]:
     return _table(head, rows)
 
 
+def _unjudged(checks: list[_Check]) -> str:
+    """Which rules of one sample nothing judged, by run, or an empty string."""
+    if all(c.result is None for c in checks):
+        return "no judgement" if checks else "not run"
+    parts = []
+    for round_ in dict.fromkeys(c.round for c in checks):
+        run = [c for c in checks if c.round == round_]
+        if none := [c.rule for c in run if c.result is None]:
+            parts.append(
+                f"{'every rule' if len(none) == len(run) else ', '.join(none)} in run {round_}"
+            )
+    return f"no judgement: {', '.join(parts)}" if parts else ""
+
+
 def _sample_table(checks: list[_Check], records: list[Record], samples: list[Sample]) -> list[str]:
     rows = []
     for sample in samples:
         low, high = sample.expected_risk
         scores = [r.score for r in records if r.sample == sample.id and r.score is not None]
+        own = [c for c in checks if c.sample == sample.id]
         wrong = []
         for rule in sample.expected_rules:
-            mine = [c for c in checks if (c.sample, c.rule) == (sample.id, rule)]
+            mine = [c for c in own if c.rule == rule]
             if any(c.verdict in ("missed", "flagged", "open") for c in mine):
                 star = "*" if rule in sample.disputed else ""
                 results = ", ".join(str(c.result or "none") for c in mine)
@@ -302,7 +317,7 @@ def _sample_table(checks: list[_Check], records: list[Record], samples: list[Sam
                 f"{low}-{high}",
                 f"{sum(low <= score <= high for score in scores)} of {len(scores)}",
                 f"{min(scores)}-{max(scores)}" if scores else "-",
-                "; ".join(wrong) or "-",
+                "; ".join(filter(None, [*wrong, _unjudged(own)])) or "-",
             ]
         )
     head = ["Sample", "Expected score", "In range", "Lowest-highest", "Rules that were not right"]

@@ -74,6 +74,7 @@ full run. They hold no API key: the script takes it out of everything it writes.
 - **Left open** means `undecided` where a clear answer was expected. A person gets these.
 - **No judgement** means that a call was cut off or timed out, or the review failed. It says nothing
   about how good the judgement is, so it stays out of the other counts.
+- **Not run** stands beside a sample that the limit left out. A dash there means that every rule was right.
 - A **star** marks a label that a sensible person could dispute.
 
 ## If it fails

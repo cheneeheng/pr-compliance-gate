@@ -186,7 +186,7 @@ def test_the_report_counts_what_a_person_counts(mj: Any) -> None:
     assert _row(report, "`good`")[1:4] == ["40-70", "1 of 2", "39-50"]
     assert "A-1: broken, warning, passed" in _row(report, "`bad`")[4]
     assert "B-1*: passed, broken, undecided" in _row(report, "`bad`")[4]
-    assert _row(report, "`good`")[4] == "-", "a rule that nobody judged was not judged wrong"
+    assert _row(report, "`good`")[4] == "no judgement: A-1 in run 2, every rule in run 3"
     assert "at least 0.60 dollars" in report
     # 0.60 over the five reviews whose cost is known, for 5 runs of 2 samples.
     assert "5 runs of each sample here cost 1.20 dollars" in report
@@ -232,4 +232,18 @@ def test_the_report_of_a_run_that_reviewed_nothing_still_reads(mj: Any) -> None:
 
     assert "Missed breaches: 0 of 0" in report
     assert "0 of 3 planned reviews" in report
-    assert _row(report, "`s`")[2:4] == ["0 of 0", "-"]
+    assert _row(report, "`s`")[2:] == ["0 of 0", "-", "not run"]
+
+
+def test_a_dash_stands_only_for_a_sample_that_was_right(mj: Any) -> None:
+    samples = [_sample(mj, id_, {"A-1": "passed"}) for id_ in ("right", "failed", "waiting")]
+    records = [
+        _record(mj, "right", 1, 50, {"A-1": "passed"}),
+        mj.Record(sample="failed", error="RuntimeError: no", cost_known=False),
+    ]
+
+    report = mj.render(records, samples, _plan(mj, samples, runs=1))
+
+    assert _row(report, "`right`")[4] == "-"
+    assert _row(report, "`failed`")[4] == "no judgement"
+    assert _row(report, "`waiting`")[4] == "not run"
