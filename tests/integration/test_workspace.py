@@ -8,7 +8,12 @@ runner for this file.
 from __future__ import annotations
 
 import asyncio
+import base64
+import os
 import subprocess
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -22,6 +27,12 @@ def _git(*args: str, cwd: Path) -> None:
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
 
 
+def _head(work: Path) -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=work, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
 @pytest.fixture
 def origin(tmp_path: Path) -> tuple[str, str]:
     """A real local repository with one commit. Returns (clone_url, head_sha)."""
@@ -33,10 +44,7 @@ def origin(tmp_path: Path) -> tuple[str, str]:
     (work / "app.py").write_text("print('hi')\n", encoding="utf-8")
     _git("add", "app.py", cwd=work)
     _git("commit", "-m", "initial", cwd=work)
-    head = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=work, check=True, capture_output=True, text=True
-    ).stdout.strip()
-    return work.as_uri(), head
+    return work.as_uri(), _head(work)
 
 
 def _settings(tmp_path: Path, **kw: object) -> Settings:
@@ -66,6 +74,161 @@ async def test_the_second_materialization_of_the_same_head_is_a_cache_hit(
     second = await materialize(url, head, settings)
 
     assert second == first and (second / "marker").is_file()  # not re-cloned
+
+
+async def test_a_clone_killed_before_its_checkout_is_not_a_cache_hit(
+    origin: tuple[str, str], tmp_path: Path
+) -> None:
+    """Its `.git` exists and its tree is empty, so every later review would scan nothing."""
+    url, head = origin
+    settings = _settings(tmp_path)
+    settings.gate_workspace_dir.mkdir()
+    _git("clone", "--no-checkout", url, head, cwd=settings.gate_workspace_dir)
+
+    path = await materialize(url, head, settings)
+
+    assert (path / "app.py").is_file()
+
+
+async def test_two_reviews_of_the_same_head_share_one_clone(
+    origin: tuple[str, str], tmp_path: Path
+) -> None:
+    url, head = origin
+    settings = _settings(tmp_path)
+
+    first, second = await asyncio.gather(
+        materialize(url, head, settings), materialize(url, head, settings)
+    )
+
+    assert first == second and (first / "app.py").is_file()
+
+
+async def test_the_operators_git_lfs_never_runs_on_the_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A committed `.lfsconfig` picks the host git-lfs contacts, so running the filter at all is
+    a request to an address the pull request's author chose."""
+    ran = tmp_path / "lfs-ran"
+    work = tmp_path / "lfs-origin"
+    work.mkdir()
+    _git("init", cwd=work)
+    (work / "model.bin").write_text("pointer\n", encoding="utf-8")
+    _git("add", ".", cwd=work)  # before the attribute exists, so no filter runs here
+    (work / ".gitattributes").write_text("*.bin filter=lfs\n", encoding="utf-8")
+    _git("add", ".gitattributes", cwd=work)
+    identity = ("-c", "user.email=t@example.com", "-c", "user.name=T")
+    _git(*identity, "commit", "-m", "lfs", cwd=work)
+    head = _head(work)
+    operator_config = tmp_path / "gitconfig"
+    operator_config.write_text(
+        f'[filter "lfs"]\n\tsmudge = "touch {ran.as_posix()}; cat"\n\trequired = true\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(operator_config))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+    path = await materialize(work.as_uri(), head, _settings(tmp_path))
+
+    assert (path / "model.bin").read_text(encoding="utf-8") == "pointer\n"
+    assert not ran.exists()
+
+
+# ---- a private repository -----------------------------------------------------------------------
+
+_TOKEN = "ghp_canary"
+_BASIC = base64.b64encode(f"x-access-token:{_TOKEN}".encode()).decode()
+
+
+@pytest.fixture
+def private_origin(origin: tuple[str, str], tmp_path: Path) -> Iterator[tuple[str, str]]:
+    """The same repository behind git's own HTTP backend, which answers 401 without the token."""
+    _url, head = origin
+
+    class _Handler(BaseHTTPRequestHandler):
+        def _serve(self) -> None:
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            if self.headers.get("Authorization") != f"Basic {_BASIC}":
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="private"')
+                self.end_headers()
+                return
+            path, _, query = self.path.partition("?")
+            env = {
+                **os.environ,
+                "GIT_PROJECT_ROOT": str(tmp_path),
+                "GIT_HTTP_EXPORT_ALL": "1",
+                "GIT_PROTOCOL": self.headers.get("Git-Protocol", ""),
+                "REQUEST_METHOD": self.command,
+                "PATH_INFO": path,
+                "QUERY_STRING": query,
+                "CONTENT_TYPE": self.headers.get("Content-Type", ""),
+                "HTTP_CONTENT_ENCODING": self.headers.get("Content-Encoding", ""),
+                "CONTENT_LENGTH": str(len(body)),
+                "GIT_CONFIG_COUNT": "2",
+                "GIT_CONFIG_KEY_0": "uploadpack.allowAnySHA1InWant",
+                "GIT_CONFIG_VALUE_0": "true",
+                "GIT_CONFIG_KEY_1": "uploadpack.allowFilter",
+                "GIT_CONFIG_VALUE_1": "true",
+            }
+            out = subprocess.run(
+                ["git", "http-backend"], input=body, env=env, capture_output=True, check=True
+            ).stdout
+            headers, _, payload = out.partition(b"\r\n\r\n")
+            self.send_response(200)
+            for line in headers.decode().splitlines():
+                self.send_header(*line.split(": ", 1))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        do_GET = do_POST = _serve
+
+        def log_message(self, *_args: object) -> None:
+            return None
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}/origin/.git", head
+    server.shutdown()
+    server.server_close()
+
+
+async def test_a_private_repository_is_cloned_with_the_token_left_nowhere(
+    private_origin: tuple[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, head = private_origin
+    argvs: list[str] = []
+    real_exec = asyncio.create_subprocess_exec
+
+    async def _spy(*args: str, **kwargs: object) -> object:
+        argvs.append(" ".join(args))
+        return await real_exec(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _spy)
+
+    path = await materialize(url, head, _settings(tmp_path, gate_github_token=_TOKEN))
+
+    assert (path / "app.py").is_file()
+    written = b"".join(f.read_bytes() for f in path.rglob("*") if f.is_file()).decode("latin-1")
+    for secret in (_TOKEN, _BASIC):
+        assert secret not in " ".join(argvs)
+        assert secret not in written
+
+
+async def test_a_private_repository_without_a_token_fails_without_asking_anyone(
+    private_origin: tuple[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A prompt would hang a background run on a terminal, or a window, nobody watches."""
+    url, head = private_origin
+    asked = tmp_path / "asked"
+    askpass = tmp_path / "askpass.sh"
+    askpass.write_text(f"#!/bin/sh\ntouch '{asked}'\n", encoding="utf-8")
+    askpass.chmod(0o755)
+    monkeypatch.setenv("GIT_ASKPASS", str(askpass))
+
+    with pytest.raises(WorkspaceError, match="terminal prompts disabled"):
+        await materialize(url, head, _settings(tmp_path, gate_github_token=""))
+
+    assert not asked.exists()
 
 
 async def test_a_non_sha_ref_is_refused(tmp_path: Path) -> None:
