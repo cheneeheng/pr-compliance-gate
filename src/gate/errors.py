@@ -36,7 +36,7 @@ class SourceUnavailableError(GateError):
 
 
 class IncompleteAnswerError(GateError):
-    """A model stopped before its answer was complete. Raised inside a run, which then fails."""
+    """A model stopped before its answer was complete. A specialist's rules become undecided."""
 
 
 class PolicyIndexError(GateError):

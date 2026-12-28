@@ -63,8 +63,10 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
   as `rejected`.
 - A specialist that reports nothing in a later pass clears its earlier findings.
 - When both specialists escalate, the escalation text names both causes.
-- A model answer that was cut off, such as at its token limit, stops the review with an error. Before, a
-  cut list of findings could count as complete, and the lost findings did not stop an approval.
+- A model answer that was cut off at its output limit, or refused, no longer counts as complete. Before,
+  a cut list of findings could lose its end without stopping an approval. The rules of that specialist
+  are now `undecided`, with the new escalation reason `incomplete_answer`. In classification or risk
+  score the review fails with the cause.
 - A specialist that has no rule to check is not asked.
 - The rationale counts the results of the rules, and says when a pull request never loaded.
 - A block-level scan match past `GATE_SEMGREP_MAX_RESULTS` is kept, so many harmless matches cannot hide

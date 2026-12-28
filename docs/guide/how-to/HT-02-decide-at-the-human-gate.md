@@ -16,6 +16,7 @@ the other panels tell you more:
 |---|---|
 | A `block` finding in **Findings** | A specialist judged the change to violate policy outright. |
 | **Escalation** reason `timeout` | A specialist did not answer in time; nothing was concluded. |
+| **Escalation** reason `incomplete_answer` | A specialist's model reached its output limit (`max_tokens`) or refused (`refusal`), so nothing was concluded on its rules. |
 | **Escalation** reason `max_cycles` | Open questions remain and the investigation budget is spent. |
 | **Escalation** reason `disagreement` | The specialists rated the same policy differently. |
 | **Escalation** reason `diff_truncated` | The diff is longer than `GATE_MAX_DIFF_CHARS`, so the models did not see all of it. The reason names the files: read those yourself. |

@@ -138,17 +138,20 @@ async def structured_call[T: BaseModel](
             "gate.llm.structured_output_method": method,
         },
     ) as span:
-        result = await structured.ainvoke(
-            [SystemMessage(content=system), HumanMessage(content=user)],
-            config={"callbacks": [usage]},
-        )
-        _record_usage(span, model.model, usage)
-        span.set_attribute("output.value", str(result))
-        if usage.stop_reason not in (None, "end_turn", "tool_use", "stop_sequence"):
-            raise IncompleteAnswerError(
-                f"the answer of {model.model} for {schema.__name__} is incomplete: it stopped with "
-                f"{usage.stop_reason}"
+        try:
+            result = await structured.ainvoke(
+                [SystemMessage(content=system), HumanMessage(content=user)],
+                config={"callbacks": [usage]},
             )
+        finally:
+            # Also when the parser failed: a cut answer is its usual cause, and the one to report.
+            _record_usage(span, model.model, usage)
+            if usage.stop_reason not in (None, "end_turn", "tool_use", "stop_sequence"):
+                raise IncompleteAnswerError(
+                    f"{model.model} stopped before its {schema.__name__.strip('_')} answer was "
+                    f"complete ({usage.stop_reason})"
+                )
+        span.set_attribute("output.value", str(result))
     return result  # type: ignore[return-value]  # with_structured_output returns schema instance
 
 

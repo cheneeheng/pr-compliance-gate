@@ -126,7 +126,7 @@ Every other field is last-write-wins.
 | Specialist | `security`, `license` |
 | Finding severity | `info`, `warn`, `block` |
 | Rule result | `passed`, `warning`, `broken`, `undecided` |
-| Escalation reason | `timeout`, `disagreement`, `max_cycles`, `diff_truncated`, `unknown_policy`, `investigation_failed`, `static_block`, `pr_too_large`, `source_unavailable` |
+| Escalation reason | `timeout`, `incomplete_answer`, `disagreement`, `max_cycles`, `diff_truncated`, `unknown_policy`, `investigation_failed`, `static_block`, `pr_too_large`, `source_unavailable` |
 | Decision action | `approve`, `reject`, `request_info` |
 | Verdict outcome | `approved`, `rejected`, `auto_approved` |
 | Source | `fixture`, `github` |
@@ -154,7 +154,7 @@ call. Any other review goes through both specialists, whatever its risk score.
 
 **At reconcile,** a first-match-wins ladder:
 
-1. An escalation is already recorded (a specialist timeout, `diff_truncated`, `unknown_policy`) →
+1. An escalation is already recorded (a specialist timeout, `incomplete_answer`, `diff_truncated`, `unknown_policy`) →
    human gate.
 2. Any `block`-severity finding → human gate. The same for a `block`-level scan hit
    (`static_block`) and for a failed investigation (`investigation_failed`).
@@ -173,7 +173,7 @@ Plain application code gives each rule one result. The first match wins:
 
 1. A `block` finding on the rule → `broken`, also when a doubt below applies.
 2. A doubt → `undecided`: no specialist had the rule in its prompt; its specialist did not see the whole
-   change, ran out of time, or cited a rule it was not given; a block-level scan match names the rule, or
+   change, ran out of time, gave no complete answer, or cited a rule it was not given; a block-level scan match names the rule, or
    names no rule the gate holds; an investigation failed; a question on the rule is open; or the two
    specialists rate it differently.
 3. A `warn` finding → `warning`.

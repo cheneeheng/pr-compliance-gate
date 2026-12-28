@@ -121,6 +121,7 @@ specialist, at any risk level.
 | `human_decided` | info | Someone submitted a decision, with `action`. | Expected. |
 | `investigation_done` | info | An investigation finished; carries `tool_calls` and `cost_usd`. | Expected. Watch `cost_usd`. |
 | `specialist_timeout` | info | A specialist blew its time budget; the review escalates. | Rare. Frequent occurrences mean the timeout is too tight or the API is slow. |
+| `specialist_incomplete` | info | A specialist's model reached its output limit or refused; the review escalates. | Rare. |
 | `investigation_error` | info | The sub-agent's tool loop failed; an inconclusive report was returned. | Should be rare. |
 | `investigation_summarize_error` | info | The sub-agent's final structured-output turn failed. | Should be rare. |
 | `graph_run_error` | info | A background review run raised. **The review is stuck** — nothing retries it. | Always investigate. |

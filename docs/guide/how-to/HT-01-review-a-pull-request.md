@@ -64,7 +64,7 @@ One row for every rule the gate holds, with its result and the reason:
 | `passed` | A specialist checked the rule against the whole change and raised no concern, or only an `info` finding. |
 | `warning` | The worst finding on the rule is a `warn`. It does not stop the review, so read it. |
 | `broken` | A `block` finding says that the change breaks the rule. |
-| `undecided` | Nobody can say. The reason names why: part of the change was not seen, a specialist ran out of time or cited a rule it was not given, a question is still open, the specialists disagree, an investigation failed, or the static scan found a blocking match. |
+| `undecided` | Nobody can say. The reason names why: part of the change was not seen, a specialist ran out of time, gave no complete answer or cited a rule it was not given, a question is still open, the specialists disagree, an investigation failed, or the static scan found a blocking match. |
 
 One `broken` or `undecided` rule is enough to send the review to a person. While the review runs, the
 panel says **Not final**, and a rule that no specialist has checked yet reads `undecided`.
@@ -131,6 +131,7 @@ errored. That is a designed outcome, not a crash: the review continues to a huma
 Present only when the review was escalated. The reason is one of:
 
 - `timeout` — a specialist exceeded its time budget.
+- `incomplete_answer` — a specialist's model reached its output limit or refused to answer.
 - `max_cycles` — questions remained after the investigation budget was spent.
 - `disagreement` — the two specialists rated the same policy differently.
 - `diff_truncated` — the diff is longer than `GATE_MAX_DIFF_CHARS`. The text names the files that the

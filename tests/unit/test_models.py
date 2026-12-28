@@ -199,26 +199,33 @@ async def test_an_effort_model_takes_the_structured_output_path_thinking_allows(
     ("stop_reason", "complete"),
     [("end_turn", True), ("tool_use", True), ("max_tokens", False), ("refusal", False)],
 )
+@pytest.mark.parametrize("parses", [True, False])
 async def test_an_answer_that_was_cut_off_is_an_error_not_a_shorter_answer(
-    monkeypatch: pytest.MonkeyPatch, stop_reason: str, complete: bool
+    monkeypatch: pytest.MonkeyPatch, stop_reason: str, complete: bool, parses: bool
 ) -> None:
-    """The parser repairs cut JSON, so a lost finding would look like a rule with no concern."""
+    """The parser repairs cut JSON, so a lost finding would look like a rule with no concern. And
+    where it cannot repair, its own error must not hide the cause."""
     message = AIMessage(content="", response_metadata={"stop_reason": stop_reason})
     answer = LLMResult(generations=[[ChatGeneration(message=message)]])
 
     async def _ainvoke(_messages: object, config: Any) -> Classification:
         for handler in config["callbacks"]:
             handler.on_llm_end(answer)
+        if not parses:
+            raise ValueError("Invalid json output")
         return Classification(change_type="docs", summary="s")
 
     model = _Model()
     monkeypatch.setattr(model.structured, "ainvoke", _ainvoke)
     call = structured_call(model, Classification, "S", "U")  # type: ignore[arg-type]
-    if complete:
-        assert (await call).summary == "s"
-    else:
+    if not complete:
         with pytest.raises(IncompleteAnswerError, match=f"Classification.*{stop_reason}"):
             await call
+    elif not parses:
+        with pytest.raises(ValueError, match="Invalid json output"):
+            await call
+    else:
+        assert (await call).summary == "s"
 
 
 def test_estimate_cost_uses_the_price_table_then_the_fallback() -> None:

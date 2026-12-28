@@ -47,6 +47,8 @@ class Severity(StrEnum):
 
 class EscalationReason(StrEnum):
     timeout = "timeout"
+    # A specialist's model reached its output limit or refused.
+    incomplete_answer = "incomplete_answer"
     disagreement = "disagreement"
     max_cycles = "max_cycles"
     # Raised by `PRSource.load` before the graph has a diff, and routed by the intake

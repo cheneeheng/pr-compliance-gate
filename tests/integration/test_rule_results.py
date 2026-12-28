@@ -9,6 +9,7 @@ import pytest
 
 from gate.agents.investigator import _build_tools, _Tracker
 from gate.config import Settings
+from gate.errors import IncompleteAnswerError
 from gate.graph.nodes import specialists as specialists_mod
 from gate.graph.state import (
     EscalationRecord,
@@ -123,6 +124,27 @@ async def test_a_specialist_that_ran_out_of_time_leaves_its_rules_undecided(
     values = await pipeline.run()
     assert values["waits"]
     assert _of(values, "undecided") == _SECURITY and _of(values, "passed") == _LICENSE
+
+
+async def test_a_specialist_whose_answer_was_cut_off_leaves_its_rules_undecided(
+    pipeline: Any,
+) -> None:
+    """Like a timeout: the other specialist's results stand, and the person reads the cause."""
+
+    def _cut(name: str, _round: int) -> list[Finding]:
+        if name == "security":
+            raise IncompleteAnswerError("the model stopped with max_tokens")
+        return []
+
+    pipeline.findings = _cut
+    values = await pipeline.run()
+    assert values["waits"]
+    assert values["escalation"].reason == "incomplete_answer"
+    assert "security specialist" in values["escalation"].detail
+    assert "max_tokens" in values["escalation"].detail
+    assert _of(values, "undecided") == _SECURITY and _of(values, "passed") == _LICENSE
+    reasons = {r.reason for r in values["rule_results"] if r.result == "undecided"}
+    assert reasons == {"the specialist gave no complete answer: the model stopped with max_tokens"}
 
 
 async def test_a_question_that_stays_open_leaves_its_rule_undecided(pipeline: Any) -> None:

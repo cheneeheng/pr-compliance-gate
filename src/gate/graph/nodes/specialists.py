@@ -2,9 +2,10 @@
 
 Each specialist sees only its own policy slice (keeps prompts small, citations checkable). Each
 call is timeout-wrapped: on timeout the node writes a timeout escalation and returns no
-findings, so the graph proceeds instead of hanging. Each run also records which rules it checked and
-whether its silence on them counts (``SpecialistCheck``). After an investigation, the report summary
-is appended to the specialists' context.
+findings, so the graph proceeds instead of hanging. A cut or refused answer goes the same way. Each
+run also records which rules it checked and whether its silence on them counts
+(``SpecialistCheck``). After an investigation, the report summary is appended to the specialists'
+context.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import asyncio
 from pydantic import BaseModel, Field
 
 from gate.config import Settings, get_settings
+from gate.errors import IncompleteAnswerError
 from gate.graph.state import (
     NEVER_LOADED,
     EscalationRecord,
@@ -105,6 +107,16 @@ async def _run_specialist(state: ReviewState, specialty: Specialty) -> dict[str,
                 reason="timeout",
                 detail=f"{specialty.value} specialist exceeded "
                 f"{settings.gate_specialist_timeout_s:.0f}s and was skipped",
+            ),
+        }
+
+    except IncompleteAnswerError as exc:
+        log.info("specialist_incomplete", pr_id=state.pr_id, specialist=specialty.value)
+        return {
+            "specialist_checks": _check(f"the specialist gave no complete answer: {exc}"),
+            "escalation": EscalationRecord(
+                reason="incomplete_answer",
+                detail=f"{specialty.value} specialist gave no complete answer: {exc}",
             ),
         }
 
