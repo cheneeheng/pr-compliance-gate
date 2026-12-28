@@ -385,11 +385,24 @@ async def _run_investigation(
             system_prompt=_system_prompt(settings),
             mcp_servers={_SERVER_NAME: _make_server(root, tracker, settings)},
             allowed_tools=_ALLOWED_TOOLS,
+            # `allowed_tools` only pre-approves; these four are what take things away. Without them
+            # the CLI offers every built-in tool (Read, Bash, WebFetch, ...) and loads the
+            # operator's settings, hooks, plugins and MCP servers. `cwd` must never be set without
+            # `setting_sources=[]`: the CLI would then run the hooks in the pull request's own
+            # `.claude/` and read its CLAUDE.md as instructions.
+            tools=[],
+            setting_sources=[],
+            strict_mcp_config=True,
+            cwd=root,
             max_turns=settings.gate_investigator_max_turns,
             # The SDK spawns the Claude Code CLI, which inherits os.environ -- and the key is
             # read from .env by pydantic-settings, which never touches os.environ. Without this
             # the sub-agent is the one component running unauthenticated.
-            env=(
+            # Attachments are off because the CLI itself expands `@/any/path` in a prompt into that
+            # file's content, with no tool involved, and the prompt lists the pull request's file
+            # names.
+            env={"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}
+            | (
                 {"ANTHROPIC_API_KEY": settings.anthropic_api_key}
                 if settings.anthropic_api_key
                 else {}

@@ -12,6 +12,14 @@ condition was live GitHub intake, which it ships — but did not act on it. Publ
 one-time Trusted Publishing setup on pypi.org and `.github/workflows/publish.yml.disabled` renamed
 back to `.yml`; until that lands, install from a checkout or a wheel you build yourself.
 
+### Security
+
+- The investigator gets only its four own tools. Before, the Claude Code CLI behind the Agent SDK
+  also offered every built-in tool, loaded the operator's settings, hooks, plugins and MCP servers,
+  and replaced `@path` in the prompt, which lists the pull request's file names, with the content
+  of that file. All of it is off now, and the CLI runs in the pull request's copy without loading a
+  `CLAUDE.md` or `.claude/` that the copy brings.
+
 ### Removed
 
 - Stop tracking the `.agents_workspace/` planning material (iteration plans, `ARCHITECTURE.md`,

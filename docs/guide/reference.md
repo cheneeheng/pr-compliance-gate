@@ -163,6 +163,10 @@ adapter, never derived from `pr_id`. Relative traversal (`..`) and absolute path
 There is no write, network, or shell access — `run_semgrep` uses a committed local ruleset, never
 `--config auto`, so the scan stays offline and reproducible.
 
+The Claude Code CLI that runs the sub-agent starts isolated: no built-in tools, none of your own
+Claude Code settings, hooks, plugins or MCP servers, and no `CLAUDE.md` or `.claude/` from the pull
+request. An organization's managed Claude Code settings on the machine still apply.
+
 Turn, tool-call, per-file byte, and semgrep run/result budgets are enforced by the harness, and the
 harness — not the model — reports the tool-call count, semgrep run count, cost estimate, static
 findings, and list of files examined. A failed semgrep run still spends a run and a tool call, so a

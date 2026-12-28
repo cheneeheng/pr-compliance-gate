@@ -140,6 +140,11 @@ Key invariants:
   `state.workspace_path`, **never derived from `pr_id`**. `resolve_in_sandbox` blocks `..`
   traversal and absolute-path escapes and is pure/module-level so it's unit-testable without the
   SDK.
+- **Nothing but those four tools**: `ClaudeAgentOptions` sets `tools=[]`, `setting_sources=[]`,
+  `strict_mcp_config=True`, `cwd=<workspace>` and `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`.
+  `allowed_tools` alone only pre-approves. Never set `cwd` without `setting_sources=[]`: the CLI
+  would then run the hooks in the pull request's own `.claude/`. The attachments switch is there
+  because the CLI expands `@path` in a prompt into the file's content without any tool.
 - `run_semgrep` (`agents/tools/semgrep.py`) uses the committed `rules/` ruleset resolved through
   `paths.py` to an **absolute** path. Never `--config auto`: it fetches rules over the network at
   run time, breaking the no-network sandbox and making results non-deterministic. A *failed* run
