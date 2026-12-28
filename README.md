@@ -82,7 +82,7 @@ checked next to the predefined ones on every change.
 ## Review with one command or from Python
 
 ```bash
-uv run pr-compliance-gate https://github.com/OWNER/REPO/pull/7 --rules my-rules
+uv run pr-compliance-gate https://github.com/OWNER/REPO/pull/7 --rules my-rules   # in a checkout of the gate
 ```
 
 prints the result of each rule, one line each, and asks nobody. The exit code is `0` when no rule is

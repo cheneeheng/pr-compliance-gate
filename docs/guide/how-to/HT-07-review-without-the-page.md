@@ -22,7 +22,7 @@ pr-compliance-gate https://github.com/OWNER/REPO/pull/7
 pr-compliance-gate https://github.com/OWNER/REPO/pull/7 --rules /etc/gate-rules
 ```
 
-In a checkout, write `uv run pr-compliance-gate`. `--rules` names a folder with
+In a checkout of the gate itself, write `uv run pr-compliance-gate`. `--rules` names a folder with
 [your own rules](HT-05-add-your-own-rules.md) and takes the place of `GATE_EXTRA_POLICY_DIR` for this
 run. There is no option for the key or the token, because options show in the process list and the
 shell history.
@@ -83,6 +83,17 @@ with a backup, a log below its cache folder with the names of the tools it calle
 `claude-…` in the temporary folder. None of them holds text of the pull request.
 
 ## In a CI job
+
+Use the installed command, or `uvx`:
+
+```bash
+uvx --from git+https://github.com/cheneeheng/pr-compliance-gate pr-compliance-gate URL
+```
+
+Never write `uv run pr-compliance-gate` in a checkout of the pull request. `uv run` first installs the
+project of that folder and then runs the command from it, so it runs code that the pull request brought,
+with your key in the environment. Do not leave out `--from`: the gate is not on PyPI, so the short form
+would run whatever somebody publishes under that name.
 
 The command sends traces only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set in the environment. They hold the
 diff.
