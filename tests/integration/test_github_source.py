@@ -12,6 +12,7 @@ import json
 import traceback
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -357,3 +358,41 @@ async def test_the_diff_leaves_intake_whole(
     payload = await GitHubSource().load(_URL, _ref())
 
     assert payload.diff == _DIFF
+
+
+@pytest.mark.parametrize("score", [10, 80])
+@pytest.mark.parametrize("oversized", [True, False])
+async def test_a_pull_request_with_a_diff_over_the_limit_waits_for_a_person(
+    monkeypatch: pytest.MonkeyPatch, pipeline: Any, score: int, oversized: bool
+) -> None:
+    """From GitHub's answer to the verdict, also at a score that approves on its own."""
+    lines = 5000 if oversized else 5
+    diff = (
+        "diff --git a/small.py b/small.py\n+x\ndiff --git a/big.py b/big.py\n" + "+line\n" * lines
+    )
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"{_PULL}/files":
+            names = ["small.py", "big.py"] if request.url.params["page"] == "1" else []
+            return httpx.Response(200, json=[{"filename": name} for name in names])
+        if request.headers["accept"] == "application/vnd.github.diff":
+            return httpx.Response(200, text=diff)
+        return httpx.Response(200, json=_PR)
+
+    _install(monkeypatch, _handler)
+    pipeline.score = score
+    payload = await GitHubSource().load(_URL, _ref())
+    values = await pipeline.run(
+        source="github",
+        pr_ref=payload.ref,
+        diff=payload.diff,
+        files_changed=payload.files_changed,
+        workspace_path=payload.workspace_path,
+        escalation=payload.escalation,
+    )
+
+    assert values["waits"] is oversized
+    assert (values.get("verdict") is None) is oversized
+    if oversized:
+        assert values["escalation"].reason == "diff_truncated"
+        assert "cut or missing: big.py" in values["escalation"].detail
