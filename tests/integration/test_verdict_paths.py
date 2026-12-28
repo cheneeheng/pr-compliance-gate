@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from gate.graph.state import Finding, Outcome, Severity, Specialty
+from gate.graph.state import Finding, InvestigationReport, Outcome, Severity, Specialty
 
 
 @pytest.mark.parametrize("node", ["classify", "risk", "security", "license"])
@@ -85,3 +85,16 @@ async def test_a_finding_on_a_rule_the_specialist_was_not_given_goes_to_a_person
     assert f"security specialist cited a rule it was not given: {policy_id}" in (
         values["escalation"].detail
     )
+
+
+async def test_a_failed_investigation_goes_to_a_person_and_is_not_repeated(pipeline: Any) -> None:
+    pipeline.report = InvestigationReport(summary="investigation inconclusive: boom", failed=True)
+    pipeline.findings = lambda specialty, rounds: (
+        [pipeline.finding(needs_more_context=True)]
+        if specialty == "security" and not rounds
+        else []
+    )
+    values = await pipeline.run()
+    assert values["waits"] and pipeline.rounds == 1
+    assert values["escalation"].reason == "investigation_failed"
+    assert "boom" in values["escalation"].detail

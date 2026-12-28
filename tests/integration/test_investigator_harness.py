@@ -77,6 +77,7 @@ async def test_harness_owns_the_metrics_and_the_model_owns_the_prose(
     report = await run_investigation(_state(), get_settings())
 
     assert report.summary == "signature check intact"
+    assert not report.failed
     assert report.findings == ["auth.py verifies"]
     assert report.cost_estimate_usd == 0.42  # from the SDK, not from the model's output
     assert report.tool_calls_count == 0  # this loop called no tools
@@ -100,6 +101,7 @@ async def test_an_sdk_failure_comes_back_as_an_inconclusive_report(
     report = await run_investigation(_state(), get_settings())
 
     assert report.summary == "investigation inconclusive: sdk exploded"
+    assert report.failed
     assert report.files_examined == []
 
 
@@ -116,6 +118,7 @@ async def test_a_failed_synthesis_turn_still_returns_what_the_loop_saw(
     report = await run_investigation(_state(), get_settings())
 
     assert report.summary == "partial notes"
+    assert report.failed
     assert report.findings == ["partial notes"]
 
 
@@ -130,6 +133,7 @@ async def test_an_empty_loop_and_a_silent_model_still_produce_a_report(
     monkeypatch.setattr("gate.agents.investigator.structured_call", _blank)
     report = await run_investigation(_state(), get_settings())
     assert report.summary == "investigation inconclusive: nothing to summarize"
+    assert report.failed
     assert report.findings == []
 
     async def _empty(*_a: Any, **_k: Any) -> _InvestigationAnswer:
@@ -138,6 +142,7 @@ async def test_an_empty_loop_and_a_silent_model_still_produce_a_report(
     monkeypatch.setattr("gate.agents.investigator.structured_call", _empty)
     report = await run_investigation(_state(), get_settings())
     assert report.summary == "investigation inconclusive: no answer produced"
+    assert report.failed
 
 
 async def test_a_loop_without_subprocess_support_is_named_not_guessed_at(
@@ -151,4 +156,10 @@ async def test_a_loop_without_subprocess_support_is_named_not_guessed_at(
 
     assert report.summary.startswith("investigation inconclusive:")
     assert "--reload" in report.summary
+    assert report.failed
     assert report.tool_calls_count == 0
+
+
+async def test_a_missing_snapshot_is_a_failed_investigation() -> None:
+    report = await run_investigation(ReviewState(pr_id="absent"), get_settings())
+    assert report.failed and "no repo snapshot" in report.summary

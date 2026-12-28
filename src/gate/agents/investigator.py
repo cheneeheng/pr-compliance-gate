@@ -362,14 +362,16 @@ async def _run_investigation(
     )
     if not root.is_dir():
         return InvestigationReport(
-            summary=f"investigation inconclusive: no repo snapshot for {state.pr_id}"
+            summary=f"investigation inconclusive: no repo snapshot for {state.pr_id}",
+            failed=True,
         )
     if not loop_supports_subprocess():
         return InvestigationReport(
             summary=(
                 "investigation inconclusive: the Claude Code CLI the Agent SDK drives cannot "
                 f"start — {UNSUPPORTED_LOOP_REASON}"
-            )
+            ),
+            failed=True,
         )
 
     questions = _open_questions(state)
@@ -414,6 +416,7 @@ async def _run_investigation(
     except Exception as exc:  # noqa: BLE001 — failure must land on a human, not the graph
         log.info("investigation_error", pr_id=state.pr_id, error=str(exc))
         return InvestigationReport(
+            failed=True,
             summary=f"investigation inconclusive: {exc}",
             files_examined=tracker.files_examined,
             tool_calls_count=tracker.tool_calls,
@@ -429,6 +432,7 @@ async def _run_investigation(
     except Exception as exc:  # noqa: BLE001 — the synthesis turn must not raise into the graph
         log.info("investigation_summarize_error", pr_id=state.pr_id, error=str(exc))
         return InvestigationReport(
+            failed=True,
             summary=transcript or f"investigation inconclusive: {exc}",
             findings=[transcript] if transcript else [],
             files_examined=tracker.files_examined,
@@ -439,6 +443,7 @@ async def _run_investigation(
         )
 
     return InvestigationReport(
+        failed=not answer.summary,
         summary=answer.summary or "investigation inconclusive: no answer produced",
         findings=answer.findings,
         files_examined=tracker.files_examined,

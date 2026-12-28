@@ -5,6 +5,7 @@ Computes the next route from the accumulated specialist findings and loop budget
 
 1. escalation already present (e.g. a specialist timeout) -> human_gate
 2. any block-severity finding                             -> human_gate
+   or the last investigation failed                       -> escalate -> human_gate
 3. needs_more_context and loop budget remains             -> investigate
 4. needs_more_context and loop budget exhausted           -> escalate(max_cycles) -> human_gate
 5. cross-specialist disagreement on the same policy        -> escalate(disagreement) -> human_gate
@@ -65,6 +66,14 @@ async def reconcile(state: ReviewState) -> dict[str, object]:
     # Rule 2: any hard block routes straight to the human.
     if any(f.severity == Severity.block for f in findings):
         return _route(state, ROUTE_HUMAN_GATE)
+
+    # Rule 2, continued: a failed investigation answered nothing. A retry would fail too.
+    if state.investigation is not None and state.investigation.failed:
+        return _route(
+            state,
+            ROUTE_HUMAN_GATE,
+            EscalationRecord(reason="investigation_failed", detail=state.investigation.summary),
+        )
 
     needs_context = any(f.needs_more_context for f in findings)
 

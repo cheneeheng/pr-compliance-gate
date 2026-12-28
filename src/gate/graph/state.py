@@ -56,6 +56,7 @@ class EscalationReason(StrEnum):
     diff_truncated = "diff_truncated"
     # A specialist cited a rule it was not given, so its judgement rests on nothing.
     unknown_policy = "unknown_policy"
+    investigation_failed = "investigation_failed"
 
 
 class DecisionAction(StrEnum):
@@ -177,6 +178,8 @@ class InvestigationReport(BaseModel):
     # Distinguishes "ran and found nothing" from "never ran" — `static_analysis` defaulting to
     # `[]` cannot, and that distinction is exactly what a reviewer needs.
     semgrep_runs: int = 0
+    # The investigation broke off or gave no answer, so its open questions are still open.
+    failed: bool = False
 
 
 class EscalationRecord(BaseModel):
