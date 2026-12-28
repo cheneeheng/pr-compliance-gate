@@ -29,6 +29,7 @@ from gate.errors import (
     ReviewNotFoundError,
     SourceForbiddenError,
     SourceNotFoundError,
+    SourceUnavailableError,
 )
 from gate.graph.build import compile_graph
 from gate.graph.checkpoint import check_state_version, use_state_allowlist
@@ -46,6 +47,7 @@ _STATUS_FOR_ERROR: dict[type[GateError], int] = {
     ReviewNotFoundError: 404,
     SourceNotFoundError: 404,
     NoPendingDecisionError: 409,
+    SourceUnavailableError: 503,
 }
 
 

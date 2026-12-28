@@ -32,7 +32,7 @@ class SourceForbiddenError(GateError):
 
 
 class SourceUnavailableError(GateError):
-    """GitHub could not be reached, is rate limiting, or failed to answer. Worth retrying."""
+    """GitHub could not be reached, is rate limiting, or failed to answer. HTTP 503."""
 
 
 class PolicyIndexError(GateError):

@@ -170,7 +170,12 @@ def test_a_preflight_failure_creates_no_review_row(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.parametrize(
-    ("github_status", "status", "message"), [(404, 404, "not found"), (401, 403, "GitHub rejected")]
+    ("github_status", "status", "message"),
+    [
+        (404, 404, "not found"),
+        (401, 403, "GitHub rejected"),
+        (429, 503, "rate limit"),
+    ],
 )
 def test_a_github_refusal_is_a_clear_error_and_no_review_row(
     monkeypatch: pytest.MonkeyPatch, github_status: int, status: int, message: str

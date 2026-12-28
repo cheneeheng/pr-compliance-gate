@@ -202,8 +202,8 @@ has a `gate_error` line.
 | `404` | `pull request or repository not found, or …` | Check the URL. GitHub gives this same answer for a private repository, so the rest of the message says whether `GATE_GITHUB_TOKEN` is unset or cannot read it. |
 | `403` | `GitHub rejected GATE_GITHUB_TOKEN` | Replace the token: it is mistyped, expired or revoked. This stops public pull requests too. |
 | `403` | `GitHub refused access to this pull request` | Give the token `contents:read` and `pull_requests:read` on the repository. |
-| `400` | `GitHub rate limit reached` | Wait, or set a token if there is none. |
-| `400` | `could not reach GitHub`, `GitHub answered 5xx` | Check outbound HTTPS to `api.github.com`, then retry. |
+| `503` | `GitHub rate limit reached` | Wait, or set a token if there is none. |
+| `503` | `could not reach GitHub`, `GitHub answered 5xx` | Check outbound HTTPS to `api.github.com`, then retry. |
 
 **Verify:** the same URL creates a review row with a `github` badge.
 
