@@ -15,6 +15,7 @@ from gate.graph.state import (
     Finding,
     InvestigationReport,
     Outcome,
+    ReviewState,
     Severity,
     Specialty,
     StaticFinding,
@@ -78,6 +79,24 @@ async def test_a_broken_rule_is_not_approved_and_its_results_need_no_answer(pipe
 
     values = await pipeline.decide("approve")
     assert _of(values, "broken") == {"SEC-01"}  # an approval does not mend the rule
+
+
+@pytest.mark.parametrize("severity", [None, Severity.warn, Severity.block])
+async def test_the_risk_score_changes_no_result_and_no_verdict(
+    pipeline: Any, severity: Severity | None
+) -> None:
+    _security(pipeline, *([pipeline.finding(severity=severity)] if severity else []))
+    seen = []
+    for thread, score in (("low", 0), ("high", 100)):
+        pipeline.score = score
+        config = {"configurable": {"thread_id": thread}}
+        state = ReviewState(pr_id="t", thread_id=thread, diff="diff --git a/x b/x\n+line\n")
+        values = await pipeline.graph.ainvoke(state, config)
+        assert values["risk"].score == score
+        waits = "__interrupt__" in values
+        seen.append((values["rule_results"], values.get("verdict"), waits))
+    assert seen[0] == seen[1]
+    assert seen[0][2] is (severity == Severity.block)
 
 
 async def test_a_diff_over_the_limit_leaves_no_rule_passed(pipeline: Any) -> None:

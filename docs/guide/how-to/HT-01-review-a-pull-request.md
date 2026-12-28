@@ -84,7 +84,8 @@ What kind of change this is, decided by a cheap model.
 
 - **Score** — 0–100.
 - **Level** — `low`, `medium`, or `high`. The level is computed from the score against configured
-  thresholds, not chosen by the model. It is information only: every rule is checked at any level.
+  thresholds, not chosen by the model. It is information only: every rule is checked
+  at any score, and the score changes no rule result and no verdict.
 - **Model** — which model produced the score.
 - **Reasons** — the drivers behind the score. Read these first when a score surprises you.
 
