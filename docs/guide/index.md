@@ -1,17 +1,17 @@
 # PR Compliance Gate — User & Operator Guide
 
-PR Compliance Gate reviews a pull request against your organization's security, licensing, and
-data-handling policy before merge. It classifies the change, scores its risk, runs specialist
-agents on anything risky enough to warrant the spend, can launch an autonomous investigation into
-the repository, and stops at a human approval gate when the decision should not be automatic.
+PR Compliance Gate checks whether a pull request follows a set of compliance rules: the seven predefined
+ones on security, licensing and data handling, and your own. Every rule is checked on every pull request.
+Two specialist agents judge the change, an investigation can look into the repository when a question
+stays open, and a person decides when a rule is broken or undecided.
 
 Pull requests come from either source: a **live GitHub pull request** you paste by URL, or a
 **fixture** directory on disk. Both run through the identical pipeline.
 
 This build is a **single-user local demo**: it has no authentication, and its GitHub token is
 read-only by design — the gate never comments, labels, or merges. Run it on your own machine.
-Every review can be traced end to end if you point it at a self-hosted Langfuse; that is optional,
-and the app runs normally without one.
+Every review can be traced end to end if you point it at a self-hosted Langfuse. Without an address
+nothing is traced.
 
 ## Who should read what
 
@@ -20,6 +20,7 @@ and the app runs normally without one.
 | A **reviewer** — you start reviews and decide their outcome in the web UI | `getting-started.md`, then `how-to/HT-01`–`HT-05`, then `troubleshooting.md` |
 | Someone with a **script or a program** that needs the results | `how-to/HT-07` |
 | An **operator** — you install, configure, run, and recover the service | `operations/OP-01`–`OP-05`, plus `reference.md` |
+| A **contributor** — you change the gate itself | `development.md` |
 
 Within a folder, read in `HT-`/`OP-` order; each page assumes only what came before it.
 
@@ -33,6 +34,11 @@ Within a folder, read in `HT-`/`OP-` order; each page assumes only what came bef
   you want the symptom-to-fix table.
 - [Reference](reference.md) — read this when you need the HTTP API, a review-state field, an exact
   enum value, a span name, or the file layout.
+
+### Development (contributor)
+
+- [Development](development.md) — read this when you change the gate itself: set-up, how a review runs,
+  the checks, and what is left out on purpose.
 
 ### `how-to/` (reviewer)
 

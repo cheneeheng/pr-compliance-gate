@@ -298,7 +298,7 @@ Why the spans are built this way is in the docstring of `src/gate/telemetry/trac
 | `data/workspaces/<head_sha>/` | Shallow clone of a live PR; the investigator's sandbox root. Derived; LRU-evicted. Path set by `GATE_WORKSPACE_DIR`. |
 | `rules/*.yaml` | The committed, pinned semgrep ruleset. Bundled into the wheel. |
 | `static/index.html` | The entire UI, served by the app. |
-| `examples/demo.py` | The narrated three-beat demo. |
+| `examples/demo.py` | The narrated demo: three samples and one live pull request. |
 
 ## Not in this build
 
