@@ -1,4 +1,4 @@
-"""Investigator helpers that shape prompts and read the SDK's message surface (ITER_03 §04/§06).
+"""Investigator helpers that shape prompts and read the SDK's message surface.
 
 The message/cost extraction is duck-typed on purpose — the SDK is young and its surface moves —
 so these tests pin the shapes the harness must tolerate.
@@ -63,7 +63,7 @@ def test_open_questions_takes_only_unanswered_findings() -> None:
 
 
 def test_a_human_request_for_info_becomes_an_investigation_lead() -> None:
-    """ITER_04 §06: the reviewer's note is a first-class question, not just a comment."""
+    """The reviewer's note is a first-class question, not just a comment."""
     state = ReviewState(
         pr_id="t",
         specialist_findings=[_question("machine question")],
@@ -96,7 +96,7 @@ def test_build_prompt_stays_usable_with_nothing_to_go_on() -> None:
 
 
 def test_system_prompt_states_the_enforced_budgets() -> None:
-    """ITER_03 §06: the prompt shapes behavior, the harness guarantees it — so the numbers the
+    """The prompt shapes behavior, the harness guarantees it — so the numbers the
     harness enforces must be the numbers the model is told."""
     prompt = _system_prompt(_SETTINGS)
     assert "8 turns" in prompt and "15 tool calls" in prompt

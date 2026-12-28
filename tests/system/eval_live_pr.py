@@ -1,4 +1,4 @@
-"""Live GitHub intake against a real public PR (ITER_03_v2 §06).
+"""Live GitHub intake against a real public PR.
 
 Marked ``network`` **and** ``llm``: it needs a `GATE_GITHUB_TOKEN` and a live
 Anthropic key. Excluded from the default run so a green default suite never

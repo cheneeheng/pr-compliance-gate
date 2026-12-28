@@ -1,7 +1,7 @@
-"""reconcile routing-brain unit tests — all seven rules (ITER_02 §04).
+"""reconcile routing-brain unit tests — all seven rules.
 
 Rule 5 (disagreement) fires on what survives rule 2: a severity split between specialists on one
-policy, with no block anywhere (a block would have escalated at rule 2). See DECISION_LOG entry 8.
+policy, with no block anywhere (a block would have escalated at rule 2).
 """
 
 from __future__ import annotations

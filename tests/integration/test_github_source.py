@@ -1,4 +1,4 @@
-"""Live GitHub intake against a stubbed HTTP transport (ITER_03_v2 §04).
+"""Live GitHub intake against a stubbed HTTP transport.
 
 Explicitly a **stub suite, not record/replay**: `tests/fixtures/github/` holds payloads captured
 once by hand. Only httpx's network transport is replaced, so the real client, its headers and its

@@ -65,13 +65,11 @@ Within a folder, read in `HT-`/`OP-` order; each page assumes only what came bef
 - [OP-05 — Incident runbook](operations/OP-05-incident-runbook.md) — read this when something has
   broken and you need detection, diagnosis, remediation, and verification.
 
-### Deeper reading (engineering notes)
+### Deeper reading (engineering note)
 
-These sit outside the guide. They explain *why* a subsystem is built the way it is — read them
+This sits outside the guide. It explains *why* a subsystem is built the way it is — read it
 when the operator pages are not enough.
 
-- [`../tracing-design.md`](../tracing-design.md) — the span tree, the three traps the tracing code
-  is designed around, and what it still does not do.
 - [`../semgrep-rules.md`](../semgrep-rules.md) — what semgrep matches that grep cannot, how the
   gate's four rules are built, and how to add one.
 

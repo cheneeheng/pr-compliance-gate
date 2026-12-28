@@ -1,8 +1,8 @@
-"""Graph topology and its edge conditions (SKELETON §04, ITER_02 §04).
+"""Graph topology and its edge conditions.
 
 The routing functions are asserted directly rather than inferred from an end-to-end run. The last
-tests are the exception: that every rule reaches a specialist, and the tracing kill switch
-(ITER_02_v2 §04), are claims about a *run*, not about a route, so they drive the compiled graph.
+tests are the exception: that every rule reaches a specialist, and the tracing kill switch,
+are claims about a *run*, not about a route, so they drive the compiled graph.
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ async def test_every_rule_reaches_a_specialist_whatever_the_score_or_the_kind_of
 async def test_a_disabled_tracing_run_emits_no_spans_and_still_reaches_a_verdict(
     pipeline: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The app must run with the Langfuse container down — a portfolio reviewer cloning the repo
+    """The app must run with the Langfuse container down — somebody cloning the repo
     should not need Docker to see the gate work.
 
     An exporting provider is installed *first*, then the kill switch overwrites it. So a run that

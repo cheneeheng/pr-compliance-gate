@@ -283,7 +283,7 @@ Present only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set and `GATE_OTEL_ENABLED` i
 A review that pauses at the human gate produces **two** traces: one up to the pause, one for the
 resumed leg. Search `gate.thread_id` for both.
 
-The design reasoning behind all of this is in [`../tracing-design.md`](../tracing-design.md).
+Why the spans are built this way is in the docstring of `src/gate/telemetry/tracing.py`.
 
 ## File layout
 

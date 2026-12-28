@@ -1,10 +1,10 @@
-"""Decision-endpoint tests with a mocked graph (ITER_04 §04).
+"""Decision-endpoint tests with a mocked graph.
 
 ``ainvoke`` is a *synchronous* method on the fake that records its argument at call time (the
 handler builds the coroutine synchronously before handing it to the background task), so the
 resumed ``Command`` can be asserted deterministically without awaiting the background run.
 
-The last test covers the resume *routing* the endpoint hands off to (ITER_04 §04 step 3) with
+The last test covers the resume *routing* the endpoint hands off to with
 the real graph functions rather than the fake: request_info -> investigate -> reconcile, and at
 an exhausted loop budget the gate re-interrupts with ``escalation.reason="max_cycles"``.
 """

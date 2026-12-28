@@ -1,8 +1,7 @@
 # Semgrep ruleset — design note
 
 What semgrep is, how the rules in [`rules/gate-policy.yaml`](../rules/gate-policy.yaml) are built,
-and how to add one without breaking the investigator's guarantees. Written after implementing
-ITER_04_v2.
+and how to add one without breaking the investigator's guarantees.
 
 This is an engineering note, not part of the user/operator guide in [`guide/`](guide/index.md).
 Operator-facing semgrep settings live in

@@ -80,8 +80,8 @@ class Settings(_Secrets):
     # The `/v1/traces` suffix is required, not optional. `OTLPSpanExporter` posts to this URL
     # verbatim and appends nothing, and Langfuse 3.225.2 serves OTLP only at the signal-specific
     # path — a POST to the bare `/api/public/otel` its docs name returns a Next.js 404, which the
-    # exporter reports as a dropped batch while the review completes perfectly. Verified by probe,
-    # see `docs/tracing-design.md` §7.3.
+    # exporter reports as a dropped batch while the review completes perfectly. The `curl` line in
+    # `docs/guide/operations/OP-01-install.md` probes it.
     #
     # Empty means that nothing is traced. The spans hold the diff, so they go only to an address
     # that somebody has set.

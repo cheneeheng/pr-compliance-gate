@@ -1,4 +1,4 @@
-"""Workspace materialization (ITER_03_v2 §04).
+"""Workspace materialization.
 
 The clone is exercised against a **local bare repo created in a fixture**, so the default suite
 still makes no network call while the real ``git`` argv is what runs. CI needs ``git`` on the

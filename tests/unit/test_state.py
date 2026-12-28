@@ -1,4 +1,4 @@
-"""State reducers and the initial-state factory (SKELETON §02, ITER_02 §04)."""
+"""State reducers and the initial-state factory."""
 
 from __future__ import annotations
 
