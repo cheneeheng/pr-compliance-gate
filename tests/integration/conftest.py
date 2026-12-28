@@ -45,6 +45,7 @@ class Pipeline:
     """Set what the models answer, run a review, then read what the person would see."""
 
     change_type: str = "code"
+    summary: str = "s"
     score: int = 80
     # Gets the specialty and the number of investigations so far.
     findings: Callable[[str, int], list[Finding]] = lambda _specialty, _round: []
@@ -77,7 +78,10 @@ def pipeline(monkeypatch: pytest.MonkeyPatch) -> Pipeline:
 
     async def _call(_model: object, schema: Any, system: str, user: str) -> Any:
         if schema is Classification:
-            name, answer = "classify", Classification(change_type=pipe.change_type, summary="s")
+            name, answer = (
+                "classify",
+                Classification(change_type=pipe.change_type, summary=pipe.summary),
+            )
         elif schema is RiskAssessment:
             name, answer = "risk", RiskAssessment(score=pipe.score)
         else:
