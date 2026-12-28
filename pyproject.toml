@@ -42,6 +42,9 @@ dependencies = [
     "pyyaml>=6.0",
     # Investigator harness (SDK is young; pin the minor at install time if its surface moves)
     "claude-agent-sdk>=0.1,<0.2",
+    # Not imported here. The SDK above sets no upper limit and cannot use mcp 2: without this one, every
+    # investigation of a freshly installed wheel fails.
+    "mcp<2",
     # Live PR intake, over GitHub's REST interface. No git library: the shallow clone is a
     # fixed-argv `create_subprocess_exec`, which avoids a dependency and keeps the "no shell"
     # invariant intact.
