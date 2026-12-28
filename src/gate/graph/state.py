@@ -52,6 +52,8 @@ class EscalationReason(StrEnum):
     # short-circuit rather than by reconcile (which only runs after the specialists).
     pr_too_large = "pr_too_large"
     source_unavailable = "source_unavailable"
+    # Raised by risk_score, so that it also stops the low-risk exit.
+    diff_truncated = "diff_truncated"
 
 
 class DecisionAction(StrEnum):
@@ -220,11 +222,16 @@ def merge_findings(existing: list[Finding], new: FindingBatch | list[Finding]) -
 def coalesce_escalation(
     existing: EscalationRecord | None, new: EscalationRecord | None
 ) -> EscalationRecord | None:
-    """Keep the first escalation. Needed as a reducer because both specialists run in the same
-    superstep — if both time out they both write this channel, and a reducer-less concurrent
-    write would raise ``InvalidUpdateError``. Reconcile only writes escalation when none exists
-    yet, so first-wins is the correct semantics everywhere."""
-    return existing or new
+    """Keep the first reason and add each new detail, so the person sees every cause.
+
+    Needed as a reducer because both specialists run in the same superstep — if both time out they
+    both write this channel, and a reducer-less concurrent write would raise
+    ``InvalidUpdateError``."""
+    if existing is None or new is None:
+        return existing or new
+    if new.detail in existing.detail:  # the same cause again, in a later round
+        return existing
+    return existing.model_copy(update={"detail": f"{existing.detail}; {new.detail}"})
 
 
 class ReviewState(BaseModel):

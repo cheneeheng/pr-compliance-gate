@@ -54,3 +54,19 @@ async def test_a_review_returns_to_the_person_who_asked_for_more_information(
 
     values = await pipeline.decide("approve")
     assert values["verdict"].outcome == Outcome.approved
+
+
+@pytest.mark.parametrize("score", [10, 80])
+async def test_a_diff_that_was_cut_goes_to_a_person_who_reads_which_files(
+    pipeline: Any, score: int
+) -> None:
+    pipeline.score = score  # 10 would leave through the low-risk exit
+    big = "diff --git a/big.py b/big.py\n" + "+line\n" * 5000
+    values = await pipeline.run(
+        diff="diff --git a/small.py b/small.py\n+x\n" + big, files_changed=["small.py", "big.py"]
+    )
+    assert values["waits"] and values.get("verdict") is None
+    assert values["escalation"].reason == "diff_truncated"
+    assert "cut or missing: big.py" in values["escalation"].detail
+    assert "small.py" not in values["escalation"].detail
+    assert ("security" in pipeline.prompts) is (score == 80)

@@ -174,6 +174,16 @@ def truncate_diff(diff: str, max_chars: int) -> str:
     return f"{diff[:half]}\n[... truncated {dropped} chars ...]\n{diff[-half:]}"
 
 
+def _section_name(section: str) -> str | None:
+    """The file a diff section is about, or None for text before the first header."""
+    header = re.match(r'diff --git "?a/.+ "?b/(.+?)"?$', section, re.MULTILINE)
+    return header.group(1) if header else None
+
+
+def _sections(diff: str) -> list[str]:
+    return [s for s in re.split(r"(?m)^(?=diff --git )", diff) if s]
+
+
 def truncate_diff_by_file(diff: str, max_chars: int) -> str:
     """Assemble a diff file-by-file until the budget is reached, rather than slicing mid-hunk.
 
@@ -185,14 +195,12 @@ def truncate_diff_by_file(diff: str, max_chars: int) -> str:
     """
     if len(diff) <= max_chars:
         return diff
-    sections = re.split(r"(?m)^(?=diff --git )", diff)
     kept: list[str] = []
     dropped: list[str] = []
     used = 0
-    for section in sections:
-        header = re.match(r"diff --git a/.+ b/(.+)", section)
-        name = header.group(1) if header else "(preamble)"
-        if header is not None and used + len(section) > max_chars:
+    for section in _sections(diff):
+        name = _section_name(section)
+        if name is not None and used + len(section) > max_chars:
             dropped.append(name)
             continue
         kept.append(section)
@@ -204,3 +212,27 @@ def truncate_diff_by_file(diff: str, max_chars: int) -> str:
         # is useless to a specialist, so fall back to the blunt head+tail cut.
         return truncate_diff(diff, max_chars)
     return f"{body}\n[... {len(dropped)} file(s) omitted for size: {', '.join(dropped)} ...]"
+
+
+# `truncate_diff` leaves this on a line of its own. Lines of a real hunk start with ' ', '+' or '-'.
+_CUT_MARKER = re.compile(r"^\[\.\.\. truncated \d+ chars \.\.\.\]$", re.MULTILINE)
+
+
+def cut_files(diff: str, files_changed: list[str], max_chars: int) -> list[str]:
+    """The changed files that :func:`truncate_diff_by_file` does not show whole.
+
+    ``files_changed`` finds what an earlier cut already removed: GitHub intake shortens the diff
+    before it reaches the graph. It counts only when the diff has fewer files than the list, because
+    git quotes unusual names and the two spellings then differ.
+    """
+    shown = truncate_diff_by_file(diff, max_chars)
+    sections = _sections(diff)
+    names = [_section_name(s) or "(text before the first file)" for s in sections]
+    cut = [
+        name
+        for name, section in zip(names, sections, strict=True)
+        if section not in shown or _CUT_MARKER.search(section)
+    ]
+    if sum(s.startswith("diff --git ") for s in sections) < len(files_changed):
+        cut += [f for f in files_changed if f not in names]
+    return cut

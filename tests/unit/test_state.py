@@ -52,10 +52,12 @@ def test_merge_findings_supersedes_a_specialty_on_a_fresh_batch() -> None:
     ]
 
 
-def test_coalesce_escalation_is_first_write_wins() -> None:
+def test_coalesce_escalation_keeps_the_first_reason_and_every_detail() -> None:
     first = EscalationRecord(reason="timeout", detail="first")
     second = EscalationRecord(reason="max_cycles", detail="second")
-    assert coalesce_escalation(first, second) is first
+    merged = coalesce_escalation(first, second)
+    assert merged == EscalationRecord(reason="timeout", detail="first; second")
+    assert coalesce_escalation(merged, second) is merged  # a repeat in a later round adds nothing
     assert coalesce_escalation(None, second) is second
     assert coalesce_escalation(None, None) is None
 
