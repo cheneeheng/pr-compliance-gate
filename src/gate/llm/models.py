@@ -237,6 +237,11 @@ def _sections(diff: str) -> list[str]:
     return [s for s in re.split(r"(?m)^(?=diff --git )", diff) if s]
 
 
+def changed_files(diff: str) -> list[str]:
+    """The files a diff is about, by their new names."""
+    return [name for s in _sections(diff) if (name := _section_name(s)) is not None]
+
+
 def truncate_diff_by_file(diff: str, max_chars: int) -> str:
     """Assemble a diff file-by-file until the budget is reached, rather than slicing mid-hunk.
 
