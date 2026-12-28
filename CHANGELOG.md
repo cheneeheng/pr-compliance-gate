@@ -67,6 +67,8 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
   a cut list of findings could lose its end without stopping an approval. The rules of that specialist
   are now `undecided`, with the new escalation reason `incomplete_answer`. In classification or risk
   score the review fails with the cause.
+- A scan match with severity `HIGH`, `CRITICAL` or one the gate does not know counts as `block`. It was
+  read as `info`. The shipped scan rules use neither.
 - A specialist that has no rule to check is not asked.
 - The rationale counts the results of the rules, and says when a pull request never loaded.
 - A block-level scan match past `GATE_SEMGREP_MAX_RESULTS` is kept, so many harmless matches cannot hide

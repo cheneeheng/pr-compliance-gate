@@ -26,12 +26,13 @@ from gate.runtime import UNSUPPORTED_LOOP_REASON, loop_supports_subprocess
 
 log = get_logger(__name__)
 
-# semgrep's severity vocabulary mapped onto the gate's. Anything unrecognized reads as `info`
-# rather than being dropped — a hit the reviewer cannot see is worse than a mis-ranked one.
+# semgrep's two severity scales mapped onto the gate's. CRITICAL, HIGH and anything not listed here
+# count as `block`: a person who looks once too often costs less than a match nobody looks at.
 _SEVERITY: dict[str, Severity] = {
-    "ERROR": Severity.block,
     "WARNING": Severity.warn,
+    "MEDIUM": Severity.warn,
     "INFO": Severity.info,
+    "LOW": Severity.info,
 }
 
 # semgrep exits 1 when it finds something and 0 when it does not. Both are successful runs.
@@ -60,7 +61,7 @@ def _shape(results: list[dict[str, Any]], root: Path) -> list[StaticFinding]:
         findings.append(
             StaticFinding(
                 rule_id=str(item.get("check_id", "")),
-                severity=_SEVERITY.get(str(extra.get("severity", "")).upper(), Severity.info),
+                severity=_SEVERITY.get(str(extra.get("severity", "")).upper(), Severity.block),
                 path=display,
                 line=int(start.get("line", 0)),
                 message=str(extra.get("message", "")).strip(),

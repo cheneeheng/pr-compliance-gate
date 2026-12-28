@@ -77,8 +77,8 @@ Two conventions in this repo, neither of which semgrep imposes:
 
 `severity` uses semgrep's vocabulary, which
 [`agents/tools/semgrep.py`](../src/gate/agents/tools/semgrep.py) maps onto the gate's:
-`ERROR → block`, `WARNING → warn`, `INFO → info`. Anything unrecognized becomes `info` rather than
-being dropped — a hit the reviewer cannot see is worse than a mis-ranked one.
+`WARNING` and `MEDIUM → warn`, `INFO` and `LOW → info`. `ERROR`, `HIGH`, `CRITICAL` and anything
+unrecognized become `block`, because a match nobody looks at is worse than one looked at in vain.
 
 > The CLI's `❰❰ Blocking ❱❱` label is a semgrep-CI concept and is **not** the gate's `block`
 > severity. `_shape()` reads `extra.severity` from the JSON and ignores the CLI label entirely.

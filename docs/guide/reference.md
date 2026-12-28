@@ -130,7 +130,7 @@ Every other field is last-write-wins.
 | Decision action | `approve`, `reject`, `request_info` |
 | Verdict outcome | `approved`, `rejected`, `auto_approved` |
 | Source | `fixture`, `github` |
-| Static finding severity | `info`, `warn`, `block` — mapped from semgrep's `INFO`/`WARNING`/`ERROR` |
+| Static finding severity | `info`, `warn`, `block` — mapped from semgrep's `INFO`/`WARNING`/`ERROR` and `LOW`/`MEDIUM`/`HIGH`/`CRITICAL`. Anything else is `block` |
 
 `pr_too_large` and `source_unavailable` are raised while the pull request is being fetched, before
 any model runs. Every other escalation reason is raised mid-pipeline.
