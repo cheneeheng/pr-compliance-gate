@@ -84,7 +84,7 @@ full run. They hold no API key: the script takes it out of everything it writes.
 | `semgrep is not installed` | Run `uv sync --extra semgrep`. |
 | `GATE_EXTRA_POLICY_DIR is set` | Take that line out of `.env` for this run. The labels fit the predefined rules only. |
 | `failed: AuthenticationError` on each line | The key is wrong. Nothing was spent. The run stops by itself after a few reviews. |
-| It stops early and some reviews failed | A failed review keeps 1.50 dollars of the limit, because its cost is not fully known. Look at the errors under **The run** before you start again. |
+| It stops early | A review that failed, timed out or had a failed investigation keeps 1.50 dollars of the limit, because its cost is not fully known. Look at the errors under **The run** before you start again. |
 | You pressed Ctrl+C | `runs.jsonl` holds the finished reviews. There is no report. |
 
 ## Related

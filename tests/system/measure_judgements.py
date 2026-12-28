@@ -480,7 +480,8 @@ async def review(sample: Sample) -> Record:
         if s.name.startswith("gate.llm."):
             record.cost_usd += attributes.get("gate.llm.cost_estimate_usd", 0.0)
             record.calls.append(_call(s))
-    if record.error or any(call.error for call in record.calls):
+    # A cut answer is not in here: the API reported its tokens, so its cost is measured.
+    if record.error or any(call.output_tokens is None for call in record.calls):
         record.cost_known = False
     return record
 

@@ -137,6 +137,9 @@ async def test_nothing_that_is_saved_holds_the_key(
 # ---- one real review with stand-in answers -----------------------------------------------------
 
 
+_CUT = 16_000  # an answer of this length was cut off
+
+
 class Model:
     """Answers like the API, a dated model name included. ``answer`` decides per prompt."""
 
@@ -160,7 +163,7 @@ class Model:
                     usage_metadata=usage,
                     response_metadata={
                         "model_name": f"{model.model}-20251001",
-                        "stop_reason": "end_turn",
+                        "stop_reason": "max_tokens" if tokens == _CUT else "end_turn",
                     },
                 )
                 for handler in config["callbacks"]:
@@ -255,6 +258,25 @@ async def test_a_specialist_that_runs_out_of_time_is_no_judgement(
     assert not record.cost_known
     assert not record.rules["LIC-01"].judged
     assert record.rules["SEC-01"].judged
+
+
+async def test_a_cut_answer_counts_at_its_measured_cost(mj: Any, answers: Any) -> None:
+    """The API bills and reports the tokens of an answer that it cut, so no reserve has to stay."""
+
+    def cut_license(schema: Any, system: str, user: str) -> tuple[Any, int]:
+        answer, tokens = _clean(schema, system, user)
+        return answer, _CUT if "license compliance specialist" in system else tokens
+
+    answers(cut_license)
+
+    record = await mj.review(mj.load_samples()[0])
+
+    cut = [call for call in record.calls if call.error]
+    assert [call.output_tokens for call in cut] == [_CUT]
+    assert cut[0].error.startswith("IncompleteAnswerError")
+    assert record.cost_usd > 0.16  # 16,000 tokens at 10 dollars per million, and the other calls
+    assert record.cost_known
+    assert not record.rules["LIC-01"].judged
 
 
 async def test_a_failed_investigation_is_no_judgement_and_its_cost_counts(
