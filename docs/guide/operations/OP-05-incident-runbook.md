@@ -44,7 +44,8 @@ grep 003_auth_change gate.log
 - A `graph_run_error` line: the background run raised and will not resume. **Nothing retries it.**
 - No error and no `verdict`: the run is genuinely still in flight — model calls plus an
   investigation can take a while.
-- The server was restarted since the review started: the background run died with the process.
+- The server was restarted since the review started: the background run died with the process, and the
+  page of the review shows `failed` with that cause.
 
 **Remediation:** there is no resume-a-crashed-run control. Start the review again from the UI; the
 old thread stays in the list as a dead entry until the process restarts. If the underlying cause
@@ -81,6 +82,7 @@ limiting, run fewer reviews concurrently.
 | `no repo snapshot for <pr_id>` | The fixture has no `repo/` directory. The sub-agent has nothing to read. |
 | `no answer produced` | The tool loop ran but never produced a final structured answer — usually a turn budget too small for the question. |
 | `all <n> tool calls were used` | The sub-agent spent `GATE_INVESTIGATOR_MAX_TOOL_CALLS`. The text after it is its answer on what it saw so far. |
+| `it took longer than 900 seconds` | The tool loop reached its fixed time limit, for example because the API did not answer. |
 | `Claude Code not found` | The Agent SDK could not locate the `claude` CLI. It runs the investigator as a subprocess, so the CLI must be installed and on the `PATH` of the account running the server — not merely on your interactive shell's `PATH`. |
 | `Failed to start Claude Code: …` | The CLI was found but the subprocess did not come up. The trailing text is the underlying error; an authentication failure here means the key never reached the subprocess. |
 | anything else | An SDK or API error; the text is the underlying exception. Cross-check `investigation_error` in the log. |

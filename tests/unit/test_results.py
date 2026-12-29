@@ -108,10 +108,10 @@ def test_two_specialists_with_different_severities_make_a_rule_undecided() -> No
 @pytest.mark.parametrize(
     ("report", "note"),
     [
-        ({}, " (no static scan ran: the investigation ran none)"),
+        ({}, " (no complete static scan: the investigation ran none)"),
         (
             {"semgrep_runs": 1, "scan_problem": "semgrep is not installed"},
-            " (no static scan ran: semgrep is not installed)",
+            " (no complete static scan: semgrep is not installed)",
         ),
         ({"semgrep_runs": 1}, ""),
     ],

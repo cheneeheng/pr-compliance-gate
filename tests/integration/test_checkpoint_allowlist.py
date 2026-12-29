@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from gate.graph.checkpoint import use_state_allowlist
 from gate.graph.state import (
     Classification,
+    EscalationRecord,
     Finding,
     ReviewState,
     Severity,
@@ -50,6 +51,14 @@ def test_state_round_trips_as_models_without_deprecation_warnings(
     assert back.specialist_findings[0].severity is Severity.block
     assert "unregistered" not in caplog.text
     assert "Blocked" not in caplog.text
+
+
+def test_a_review_stored_with_an_old_escalation_reason_still_opens() -> None:
+    state = initial_state("t", "t1")
+    state.escalation = EscalationRecord(reason="disagreement", detail="d")
+    serde = use_state_allowlist(InMemorySaver()).serde
+    back = serde.loads_typed(serde.dumps_typed(state))
+    assert ReviewState.model_validate(back.model_dump()) == state
 
 
 class _Undeclared(BaseModel):

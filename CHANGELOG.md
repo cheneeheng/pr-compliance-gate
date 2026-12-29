@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - When an investigation failed, the reason of each undecided rule names the cause.
-- After an investigation without a static scan, the reason of each rule says that none ran and why, such as
+- After an investigation without a complete static scan, the reason of each rule says so and why, such as
   a missing scanner or a timeout. The page no longer shows "no static findings" for a scan that failed.
 - **Breaking: every rule is checked on every pull request**, whatever the risk score and the kind of
   change. Before, a score below `GATE_RISK_THRESHOLD` approved with no rule checked, and a documentation
@@ -67,6 +67,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The page of a failed review says that its results are incomplete, not that the review has not finished.
+- An investigation that hangs ends after 15 minutes and counts as failed, so the review goes to a person. Its
+  tool loop had a limit on turns and tool calls and none on time.
+- A review that was running when the server stopped reads as `failed` with that cause after the next start.
+  Its page used to say `running` for ever, or that the review was not found when it was still loading.
+- A push to the pull request while it loads no longer pairs the diff of one commit with the files of
+  another. The gate loads it again once. After a second push the review goes to a person with that cause.
+- The investigator is told when a search has more matches than the 40 it is shown, so many harmless ones no
+  longer hide the rest in silence.
+- The static scan covers every file that the pull request changes. It used to pass over folders such as
+  `tests/` and `vendor/` and over files above 1 MB, without a word. A changed file that is over
+  5 MB, or that it cannot read as code or not in time, is named in the reason of each rule and on the page.
+- An own rule whose title is not a `##` heading, such as a line `**PRIV-02 — Title**` or an underlined
+  one, stops the start instead of vanishing into the rule above it. An id in bold in a heading, as in
+  `## **PRIV-02** — Title`, is read.
 - Every investigation failed in a copy installed from a wheel, because `claude-agent-sdk` 0.1 does not
   work with `mcp` 2 and allows it. The package now asks for `mcp` below 2.
 - Reviews on more than one event loop in a process no longer share the connections to the model API, which
@@ -147,6 +162,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The escalation reason `disagreement` is no longer given. Each rule has one specialist, so two that rate one
+  rule differently already go to a person with `unknown_policy`. Stored reviews with the old reason still open.
 - `GATE_GH_MCP_COMMAND` and the direct `mcp` dependency. The setting is ignored if still present.
 - Stop tracking the `.agents_workspace/` planning material (iteration plans, `ARCHITECTURE.md`,
   the decision log, the v2 backlog) in this repository. Code comments that cite `ITER_*`,

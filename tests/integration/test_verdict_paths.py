@@ -191,3 +191,15 @@ async def test_approving_a_pull_request_that_never_loaded_says_so(pipeline: Any)
         verdict.rationale
     )
     assert pipeline.prompts == {}
+
+
+@pytest.mark.parametrize("policy_id", ["SEC-01", "LIC-01"])
+async def test_two_specialists_on_one_rule_go_to_a_person(pipeline: Any, policy_id: str) -> None:
+    """Each rule has one reviewer, so one of the two cites a rule it was not given."""
+    pipeline.findings = lambda specialty, _round: [
+        pipeline.finding(policy_id=policy_id, severity="warn" if specialty == "license" else "info")
+    ]
+    values = await pipeline.run()
+    assert values["waits"] and values["escalation"].reason == "unknown_policy"
+    results = {r.policy_id: r.result for r in values["rule_results"]}
+    assert results[policy_id] == "undecided"

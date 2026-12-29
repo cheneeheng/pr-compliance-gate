@@ -161,7 +161,7 @@ shortcut back: a skipped rule looks the same as a passed one.
   reason. It is pure Python, never a model. `passed` needs evidence: a `SpecialistCheck` that lists the
   rule and has no `problem`. A new way in which a specialist can miss something must set `problem`.
   Never read the results from `escalation`, whose first reason hides the later ones.
-- The gate approves by itself only when no rule is `broken` or `undecided` (`reconcile.py` rule 6). A
+- The gate approves by itself only when no rule is `broken` or `undecided` (`reconcile.py` rule 5). A
   case that goes to a person must also leave a rule in one of these two, because a caller without a page
   sees only the results.
 - The results stand in the state when the graph stops at the human gate, so such a caller reads them

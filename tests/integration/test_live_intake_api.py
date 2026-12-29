@@ -101,6 +101,8 @@ class _FakeGraph:
     async def aget_state(self, _config: dict[str, Any]) -> _Snapshot:
         return _Snapshot()
 
+    async def aupdate_state(self, _config: Any, _state: Any, as_node: str) -> None: ...
+
     async def ainvoke(self, _state: Any, _config: dict[str, Any]) -> dict[str, Any]:
         return {}
 

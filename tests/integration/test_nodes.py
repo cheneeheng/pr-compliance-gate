@@ -110,13 +110,13 @@ def test_the_interrupt_payload_is_the_packet_the_human_needs() -> None:
             RuleResult(policy_id="LIC-02", result="broken", reason="GPL-3.0 runtime dependency")
         ],
         investigation=InvestigationReport(summary="checked the manifest"),
-        escalation=EscalationRecord(reason="disagreement", detail="contested LIC-02"),
+        escalation=EscalationRecord(reason="max_cycles", detail="open questions"),
     )
     payload = build_interrupt_payload(state)
     assert payload["risk"]["level"] == RiskLevel.high
     assert payload["findings"][0]["policy_id"] == "LIC-02"
     assert payload["investigation"]["summary"] == "checked the manifest"
-    assert payload["escalation"]["reason"] == "disagreement"
+    assert payload["escalation"]["reason"] == "max_cycles"
     assert payload["rule_results"] == [
         {"policy_id": "LIC-02", "result": "broken", "reason": "GPL-3.0 runtime dependency"}
     ]

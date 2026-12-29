@@ -266,9 +266,11 @@ scanned", and that distinction is exactly what a reviewer needs.
   in a variable called `v`).
 - **Four rules.** The ruleset covers three SEC policies and one DATA policy. It is a demonstration
   that the tool is wired correctly and produces citable output, not a comprehensive corpus.
-- **Semgrep's own skip list still applies.** A scan of the whole workspace passes over folders such
-  as `tests/` and `vendor/` and over files larger than 1 MB, and does not say so. In a clone, naming
-  such a folder as the scan path does not help. Naming one file in it does.
+- **Semgrep's own skip list applies to files the pull request leaves alone.** A scan passes over folders
+  such as `tests/` and `vendor/` and over files larger than 1 MB, and does not say so. Every changed file
+  is named to semgrep one by one, which turns both off for it. The size limit rises to the largest changed
+  file, up to 5 MB, so an unchanged file up to that size is scanned too. A changed file that is larger, has
+  a syntax error or takes too long is reported as not scanned in full.
 - **`GATE_SEMGREP_MAX_RUNS = 2`.** An investigation cannot scan more than twice, so a very large
   workspace cannot be swept directory by directory.
 

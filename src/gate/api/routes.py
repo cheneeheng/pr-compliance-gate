@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import FileResponse
+from langgraph.graph import START
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
 
@@ -18,7 +19,7 @@ from gate.config import get_settings
 from gate.errors import MissingKeyError, NoPendingDecisionError, ReviewNotFoundError
 from gate.graph.state import DecisionAction, PRRef
 from gate.intake.loader import list_prs
-from gate.intake.sources import seeded_state, select_source
+from gate.intake.sources import PRPayload, seeded_state, select_source
 from gate.logging import get_logger
 from gate.paths import STATIC_DIR
 from gate.telemetry.tracing import (
@@ -30,6 +31,8 @@ from gate.telemetry.tracing import (
 
 log = get_logger(__name__)
 router = APIRouter()
+
+_STOPPED = "the server stopped while this review was running. Start the review again"
 
 
 class StartReview(BaseModel):
@@ -66,6 +69,26 @@ def _config(thread_id: str) -> dict[str, Any]:
 
 def _pending_interrupts(snapshot: Any) -> list[Any]:
     return [intr for task in snapshot.tasks for intr in task.interrupts]
+
+
+async def _look(request: Request, thread_id: str) -> tuple[Any, str | None]:
+    """The checkpoint of a review, and why the review failed, if it did.
+
+    Runs live in this process only. So a review that is neither done nor waiting, and that has no
+    run here, was cut off when an earlier process stopped. Asked before and after the read, because
+    a run can start or end during it.
+    """
+
+    def _runs() -> bool:
+        return any(task.get_name() == thread_id for task in request.app.state.bg_tasks)
+
+    ran = _runs()
+    snapshot = await request.app.state.graph.aget_state(_config(thread_id))
+    error = request.app.state.review_errors.get(thread_id)
+    decided = (snapshot.values or {}).get("verdict") is not None or _pending_interrupts(snapshot)
+    if error is None and not decided and not (ran or _runs()):
+        error = _STOPPED
+    return snapshot, error
 
 
 def _derive_status(values: dict[str, Any], snapshot: Any, error: str | None) -> str:
@@ -114,7 +137,7 @@ def _spawn(
             # a bad API key being the common one — lives only in the server log.
             request.app.state.review_errors[thread_id] = str(exc)
 
-    task = asyncio.create_task(_runner())
+    task = asyncio.create_task(_runner(), name=thread_id)  # `_look` finds it by this name
     request.app.state.bg_tasks.add(task)
     task.add_done_callback(request.app.state.bg_tasks.discard)
 
@@ -152,6 +175,11 @@ async def start_review(body: StartReview, request: Request) -> dict[str, str]:
     graph = request.app.state.graph
 
     async def _invoke(trace_id: str | None) -> Any:
+        # Stored before the slow half, so a review cut off while it loads is still known later.
+        known = seeded_state(
+            PRPayload(ref=ref, pr_id=pr_id), source.source_name, thread_id, trace_id
+        )
+        await graph.aupdate_state(_config(thread_id), known, as_node=START)
         payload = await source.load(ref_input, ref)
         state = seeded_state(payload, source.source_name, thread_id, trace_id)
         return await graph.ainvoke(state, _config(thread_id))
@@ -162,10 +190,9 @@ async def start_review(body: StartReview, request: Request) -> dict[str, str]:
 
 @router.get("/api/reviews")
 async def list_reviews(request: Request) -> list[dict[str, Any]]:
-    graph = request.app.state.graph
     out: list[dict[str, Any]] = []
     for thread_id, registration in request.app.state.reviews.items():
-        snapshot = await graph.aget_state(_config(thread_id))
+        snapshot, error = await _look(request, thread_id)
         values = snapshot.values or {}
         risk = values.get("risk")
         # Checkpointed sub-values may come back as dicts or as Pydantic instances.
@@ -175,9 +202,7 @@ async def list_reviews(request: Request) -> list[dict[str, Any]]:
                 "thread_id": thread_id,
                 "pr_id": registration.pr_id,
                 "source": registration.source,
-                "status": _derive_status(
-                    values, snapshot, request.app.state.review_errors.get(thread_id)
-                ),
+                "status": _derive_status(values, snapshot, error),
                 "risk_level": risk_level,
             }
         )
@@ -186,9 +211,8 @@ async def list_reviews(request: Request) -> list[dict[str, Any]]:
 
 @router.get("/api/reviews/{thread_id}")
 async def get_review(thread_id: str, request: Request) -> dict[str, Any]:
-    snapshot = await request.app.state.graph.aget_state(_config(thread_id))
+    snapshot, error = await _look(request, thread_id)
     values = snapshot.values or {}
-    error = request.app.state.review_errors.get(thread_id)
     if not values:
         # A review is registered before its background run writes the first checkpoint, and the
         # UI polls as soon as POST returns. Report a known thread as running rather than 404 --

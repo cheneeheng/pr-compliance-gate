@@ -67,7 +67,8 @@ One row for every rule the gate holds, with its result and the reason:
 | `undecided` | Nobody can say. The reason names why: part of the change was not seen, a specialist ran out of time, gave no complete answer or cited a rule it was not given, a question is still open, the specialists disagree, an investigation failed, or the static scan found a blocking match. |
 
 One `broken` or `undecided` rule is enough to send the review to a person. While the review runs, the
-panel says **Not final**, and a rule that no specialist has checked yet reads `undecided`.
+panel says **Not final**, and a rule that no specialist has checked yet reads `undecided`. When the review
+failed, the panel says that the results are incomplete.
 
 A changed file that the diff shows only as `Binary files ... differ`, such as an image, or only as an
 id, which is a submodule or a Git LFS file, is seen by no model, so every rule without a `block` finding is `undecided`. The reason names the files. Look at them yourself.
@@ -121,7 +122,7 @@ things:
 |---|---|
 | One or more hits | Semgrep ran and matched. Each hit is a concrete file and line you can check. |
 | `no static findings` | Semgrep ran and matched nothing. |
-| `no scan ran: …` | Each scan failed, for the reason that follows. It says nothing about the code. |
+| `no complete scan: …` | Each scan failed or left a gap in a changed file, for the reason that follows. Hits below it still count. |
 | `—` | Semgrep never ran on this review. It says nothing about the code. |
 
 A summary beginning `investigation inconclusive:` means the sub-agent hit a budget ceiling or
@@ -134,7 +135,6 @@ Present only when the review was escalated. The reason is one of:
 - `timeout` — a specialist exceeded its time budget.
 - `incomplete_answer` — a specialist's model reached its output limit or refused to answer.
 - `max_cycles` — questions remained after the investigation budget was spent.
-- `disagreement` — the two specialists rated the same policy differently.
 - `diff_truncated` — the diff is longer than `GATE_MAX_DIFF_CHARS`, or it does not show the content of
   a changed file, such as an image, a submodule or a Git LFS file. The text says which and names the files.
 - `unknown_policy` — a specialist cited a rule it was not given.
@@ -143,8 +143,8 @@ Present only when the review was escalated. The reason is one of:
 - `pr_too_large` — the pull request changes more files than `GATE_GH_MAX_FILES`, or more than
   GitHub will serve as one diff. The gate refuses
   rather than reviewing a subset. Split the pull request, or ask your operator to raise the cap.
-- `source_unavailable` — GitHub could not be reached, rate-limited the fetch, or the repository
-  could not be cloned. Retry later; if it repeats, it is an operator issue.
+- `source_unavailable` — GitHub could not be reached, rate-limited the fetch, the repository
+  could not be cloned, or the pull request got new commits twice while it was loading. Retry later; if it repeats, it is an operator issue.
 
 The last two happen while the pull request is being fetched, before any model runs. A review that
 escalates for either reason has empty **Classification**, **Risk**, and **Findings** panels, and every

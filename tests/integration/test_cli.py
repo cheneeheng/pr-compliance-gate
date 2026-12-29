@@ -94,7 +94,9 @@ def test_an_undecided_rule_ends_with_1(
         [pipeline.finding(needs_more_context=True)] if s == "security" else []
     )
     assert main([pull_request.url]) == 1
-    assert "SEC-01   undecided  open question: d (no static scan ran" in capsys.readouterr().out
+    assert (
+        "SEC-01   undecided  open question: d (no complete static scan" in capsys.readouterr().out
+    )
 
 
 # ---- F11 A3 --------------------------------------------------------------------------------------

@@ -137,7 +137,7 @@ Every other field is last-write-wins.
 | Specialist | `security`, `license` |
 | Finding severity | `info`, `warn`, `block` |
 | Rule result | `passed`, `warning`, `broken`, `undecided` |
-| Escalation reason | `timeout`, `incomplete_answer`, `disagreement`, `max_cycles`, `diff_truncated`, `unknown_policy`, `investigation_failed`, `static_block`, `pr_too_large`, `source_unavailable` |
+| Escalation reason | `timeout`, `incomplete_answer`, `max_cycles`, `diff_truncated`, `unknown_policy`, `investigation_failed`, `static_block`, `pr_too_large`, `source_unavailable`, and `disagreement` in reviews stored by an older version |
 | Decision action | `approve`, `reject`, `request_info` |
 | Verdict outcome | `approved`, `rejected`, `auto_approved` |
 | Source | `fixture`, `github` |
@@ -171,9 +171,8 @@ call. Any other review goes through both specialists, whatever its risk score.
    (`static_block`) and for a failed investigation (`investigation_failed`).
 3. A finding needs more context **and** loop budget remains → investigate.
 4. A finding needs more context and the budget is spent → escalate `max_cycles` → human gate.
-5. Two specialists rated the same policy differently → escalate `disagreement` → human gate.
-6. A rule is `broken` or `undecided`, or a person asked for more information → human gate.
-7. Otherwise → verdict.
+5. A rule is `broken` or `undecided`, or a person asked for more information → human gate.
+6. Otherwise → verdict.
 
 The loop counter is incremented only by the investigation step, so resuming from a checkpoint
 cannot double-count it.
@@ -194,8 +193,8 @@ A finding on a rule the gate does not hold gets no result. A scan match names a 
 starts with the id and a colon, as in `SEC-02: …`. The scan reads the whole repository, so its match can be
 in code the pull request did not touch, which is why the rule is `undecided` and not `broken`.
 
-After an investigation in which no scan ended well, every reason ends with `(no static scan ran: …)` and the
-cause. The result does not change, because the scanner is optional.
+After an investigation in which no scan covered every changed file, every reason ends with
+`(no complete static scan: …)` and the cause. The result does not change, because the scanner is optional.
 
 A client that never sends a decision still finds every result in `rule_results` once `status` is
 `awaiting_human`.
@@ -223,14 +222,15 @@ adapter, never derived from `pr_id`. Relative traversal (`..`) and absolute path
 There is no write, network, or shell access — `run_semgrep` uses a committed local ruleset, never
 `--config auto`, so the scan stays offline and reproducible.
 
-`grep_repo` skips `.git` and links, and reads at most 1 MB per file and 50 MB per search. When it
-stops at one of those limits, its answer starts with a line that says the search is incomplete.
+`grep_repo` skips `.git` and links, reads at most 1 MB per file and 50 MB per search, and shows at most
+40 matches. When it stops at one of those limits, its answer starts with a line that says so.
 
 The Claude Code CLI that runs the sub-agent starts isolated: no built-in tools, none of your own
 Claude Code settings, hooks, plugins or MCP servers, and no `CLAUDE.md` or `.claude/` from the pull
 request. An organization's managed Claude Code settings on the machine still apply.
 
-Turn, tool-call, per-file byte, and semgrep run/result budgets are enforced by the harness, and the
+Turn, tool-call, per-file byte, and semgrep run/result budgets and a limit of 15 minutes for the tool loop
+are enforced by the harness, and the
 harness — not the model — reports the tool-call count, semgrep run count, cost estimate, static
 findings, and list of files examined. A failed semgrep run still spends a run and a tool call, so a
 broken scanner cannot be retried for free.
@@ -246,7 +246,7 @@ that start with `LIC-` go to the license specialist, all others to the security 
 [HT-05](how-to/HT-05-add-your-own-rules.md).
 
 The index is validated at startup. The server refuses to start if the index lists no file or has another
-key, a named file is missing or holds no rule, a `##` heading does not begin with a policy id like `SEC-01`, an id is used
+key, a named file is missing or holds no rule, a `##` heading does not begin with a policy id like `SEC-01`, a bold or underlined line starts with an id that no rule has, an id is used
 twice, or the folder in `GATE_EXTRA_POLICY_DIR` cannot be read or holds no rule.
 
 ## Span vocabulary

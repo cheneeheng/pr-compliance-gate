@@ -175,6 +175,39 @@ async def test_a_clean_scan_returns_no_findings(
     assert findings == [] and reason is None
 
 
+async def test_the_scanner_runs_in_the_parent_of_the_workspace(
+    workspace: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """From a folder that does not hold the workspace, semgrep takes 0.1 s for each file that is
+    named to it, so 1000 changed files would use up the time limit."""
+    captured = _stub(monkeypatch, _Proc(b'{"results": []}', returncode=0))
+
+    await run_semgrep(workspace, workspace, settings)
+
+    assert captured["kwargs"]["cwd"] == workspace.parent  # not in it: that is the author's
+
+
+async def test_changed_files_are_named_to_the_scanner_and_a_gap_in_one_is_reported(
+    workspace: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    changed = workspace / "src" / "acme" / "audit.py"
+    changed.write_text("#" * 1_000_001, encoding="utf-8")
+    errors = [
+        {"type": "Timeout", "path": str(changed)},
+        {"type": "Timeout", "path": str(changed)},  # one per rule
+        {"type": "Timeout", "path": str(workspace / "untouched.py")},
+        {"type": "Rule"},
+    ]
+    captured = _stub(monkeypatch, _Proc(json.dumps({**_RESULTS, "errors": errors}).encode()))
+
+    findings, reason = await run_semgrep(workspace, workspace, settings, [changed])
+
+    assert captured["argv"][-2:] == [str(workspace), str(changed)]
+    assert "--max-target-bytes=1000001" in captured["argv"]  # no higher than this change needs
+    assert len(findings) == 3
+    assert reason == "changed files not scanned in full: src/acme/audit.py"
+
+
 # ---- degradation paths --------------------------------------------------------------------------
 
 
@@ -183,6 +216,7 @@ async def test_a_clean_scan_returns_no_findings(
     [
         (FileNotFoundError(), "semgrep is not installed"),
         (NotImplementedError(), "semgrep cannot be started here"),
+        (OSError(7, "Argument list too long"), "cannot run: [Errno 7] Argument list too long"),
     ],
 )
 async def test_a_scanner_that_cannot_start_degrades_with_a_reason(
@@ -194,6 +228,13 @@ async def test_a_scanner_that_cannot_start_degrades_with_a_reason(
 ) -> None:
     _stub(monkeypatch, error)
     assert await run_semgrep(workspace, workspace, settings) == ([], expected)
+
+
+async def test_a_changed_file_that_is_gone_again_is_a_failed_scan(
+    workspace: Path, settings: Settings
+) -> None:
+    findings, reason = await run_semgrep(workspace, workspace, settings, [workspace / "gone.py"])
+    assert findings == [] and reason is not None and "gone.py" in reason
 
 
 async def test_a_timeout_kills_the_process_and_names_the_budget(

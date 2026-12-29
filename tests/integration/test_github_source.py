@@ -348,6 +348,39 @@ async def test_a_clone_failure_escalates_rather_than_raising(
     assert "git clone failed" in payload.escalation.detail
 
 
+@pytest.mark.parametrize("pushes", [0, 1, 2])
+async def test_a_push_while_it_loads_never_mixes_two_commits(
+    monkeypatch: pytest.MonkeyPatch, pushes: int
+) -> None:
+    """The diff is of the newest commit, the files on disk are of the commit that was looked up."""
+    diffs = 0
+
+    def _pushed(request: httpx.Request) -> httpx.Response:
+        nonlocal diffs
+        if request.url.path == f"{_PULL}/files":
+            return httpx.Response(200, json=[{"filename": f"{diffs}.py"}])
+        if request.headers["accept"] == "application/vnd.github.diff":
+            diffs += 1
+            return httpx.Response(200, text=f"diff {diffs}")
+        sha = _HEAD_SHA if (heads := min(diffs, pushes)) == 0 else str(heads) * 40
+        return httpx.Response(200, json={**_PR, "head": {"sha": sha}})
+
+    _install(monkeypatch, _pushed)
+
+    payload = await GitHubSource().load(_URL, _ref())
+
+    if pushes == 2:
+        assert payload.escalation is not None and payload.diff == ""
+        assert payload.escalation.reason == "source_unavailable"
+        assert "new commits twice" in payload.escalation.detail
+        return
+    head = "1" * 40 if pushes else _HEAD_SHA
+    assert payload.escalation is None and payload.ref is not None
+    assert payload.ref.head_sha == head
+    assert payload.workspace_path is not None and payload.workspace_path.endswith(head)
+    assert (payload.diff, payload.files_changed) == (f"diff {pushes + 1}", [f"{pushes}.py"])
+
+
 async def test_the_diff_leaves_intake_whole(
     requests: list[httpx.Request], monkeypatch: pytest.MonkeyPatch
 ) -> None:

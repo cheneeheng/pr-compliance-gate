@@ -32,7 +32,7 @@ flowchart TD
     specialists --> reconcile{"reconcile<br/>a result for every rule,<br/>pure-Python ladder"}
 
     reconcile -->|"COST GATE<br/>needs more context<br/>and loop budget remains"| investigate
-    reconcile -->|"blocking finding or scan hit, timeout,<br/>cut diff, unknown rule, failed investigation,<br/>budget exhausted, disagreement,<br/>or a person asked for more"| human
+    reconcile -->|"blocking finding or scan hit, timeout,<br/>cut diff, unknown rule, failed investigation,<br/>budget exhausted,<br/>or a person asked for more"| human
     reconcile -->|"every rule passed or warning"| verdict
 
     investigate["investigate<br/>Agent SDK sub-agent<br/>4 read-only sandboxed tools<br/>read_file · grep_repo · list_dir · run_semgrep<br/>hard turn / tool / byte budgets"] --> specialists

@@ -63,6 +63,10 @@ _ALLOWED_TOOLS = [
 ]
 # Blocking scan matches kept past GATE_SEMGREP_MAX_RESULTS.
 _MAX_EXTRA_BLOCKS = 20
+# The turn and tool budgets do not grow while the CLI hangs, so the clock ends the loop too.
+# less-code: an estimate with room for the default 8 turns and 2 scans. Make it a setting if
+# somebody raises GATE_INVESTIGATOR_MAX_TURNS and runs into it.
+_MAX_LOOP_S = 900.0
 _GREP_MAX_HITS = 40
 _GREP_MAX_LINE_CHARS = 300
 # What one search reads. The tree is the pull request author's, so neither has a natural bound.
@@ -78,6 +82,7 @@ class _Tracker:
     max_file_chars: int
     max_semgrep_runs: int
     max_semgrep_results: int
+    files_changed: list[str] = field(default_factory=list)  # each scan covers them
     tool_calls: int = 0
     files_examined: list[str] = field(default_factory=list)
     semgrep_runs: int = 0
@@ -131,8 +136,8 @@ def _own_files(root: Path) -> Iterator[Path]:
 def _grep(root: Path, pattern: str, max_chars: int) -> str:
     """Substring search over the snapshot, bounded in what it reads and in what it returns.
 
-    Blocking; the tool runs it in a thread. A search that hit a size limit says so first, because
-    "no matches" alone would let an author hide code behind padding.
+    Blocking; the tool runs it in a thread. A search that hit a limit says so first, because an
+    author could hide code behind padding or behind many harmless matches.
     """
     hits: list[str] = []
     notes: list[str] = []
@@ -150,13 +155,16 @@ def _grep(root: Path, pattern: str, max_chars: int) -> str:
         remaining -= len(data)
         for i, line in enumerate(data.decode(errors="replace").splitlines(), start=1):
             at = line.find(pattern)
-            if at >= 0 and len(hits) < _GREP_MAX_HITS:
+            if at >= 0 and len(hits) <= _GREP_MAX_HITS:  # one more than shown, to know of it
                 start = max(0, at - _GREP_MAX_LINE_CHARS // 2)
                 shown = line[start : start + _GREP_MAX_LINE_CHARS].strip()
                 hits.append(f"{file.relative_to(root).as_posix()}:{i}: {shown}")
-        if len(hits) >= _GREP_MAX_HITS:
+        if len(hits) > _GREP_MAX_HITS:
             break
-    return "\n".join([*notes, *(hits or ["no matches"])])[:max_chars]
+    answer = "\n".join([*notes, *(hits[:_GREP_MAX_HITS] or ["no matches"])])
+    if len(hits) > _GREP_MAX_HITS or len(answer) > max_chars:
+        answer = f"[incomplete: there are more matches. Search for something longer]\n{answer}"
+    return answer[:max_chars]
 
 
 @contextmanager
@@ -254,8 +262,8 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
 
     @tool(
         "run_semgrep",
-        "Run the pinned local semgrep ruleset over a path inside the workspace and return "
-        "rule id, path, line and message for each hit.",
+        "Run the pinned local semgrep ruleset over a path inside the workspace, and always over "
+        "every file changed in this PR. Returns rule id, path, line and message for each hit.",
         {"path": str},
     )
     async def run_semgrep_tool(args: dict[str, object]) -> dict[str, object]:
@@ -277,16 +285,23 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             # falling back to read_file.
             scanned = tracker.semgrep_runs > 0 and not tracker.scan_problem
             tracker.semgrep_runs += 1
-            findings, reason = await run_semgrep(path, root, settings)
+            if not scanned:  # stands if an error breaks the scan off below
+                tracker.scan_problem = "the scan broke off"
+            changed = [file for name in tracker.files_changed if (file := _resolve(name))]
+            findings, reason = await run_semgrep(
+                path, root, settings, [file for file in changed if file.is_file()]
+            )
             tracker.scan_problem = "" if scanned else in_a_few_words(reason or "")
             # Rule-hit count on the span; the span's own timing supplies the duration.
             span.set_attribute("gate.semgrep.rule_hits", len(findings))
-            if reason is not None:
+            if reason is not None and not findings:
                 return _tool_text(f"semgrep unavailable: {reason}", is_error=True)
             limit = tracker.max_semgrep_results
             tracker.static_findings += findings[:limit]
             tracker.static_findings += _blocking_past_limit(findings[limit:])
             answer = render_semgrep(findings, tracker.max_semgrep_results)
+            if reason is not None:
+                answer = f"[incomplete: {reason}]\n{answer}"
             return _tool_text(_truncate(answer, tracker.max_file_chars))
 
     return [read_file, grep_repo, list_dir, run_semgrep_tool]
@@ -431,6 +446,7 @@ async def _run_investigation(
         max_file_chars=settings.gate_investigator_max_file_chars,
         max_semgrep_runs=settings.gate_semgrep_max_runs,
         max_semgrep_results=settings.gate_semgrep_max_results,
+        files_changed=state.files_changed,
         span_context=trace.set_span_in_context(span),
     )
     if not root.is_dir():
@@ -451,6 +467,7 @@ async def _run_investigation(
     prompt = _build_prompt(state, questions)
     transcript_parts: list[str] = []
     cost = 0.0
+    limit = asyncio.timeout(_MAX_LOOP_S)
     try:
         options = ClaudeAgentOptions(
             model=settings.gate_model_investigator,
@@ -466,6 +483,8 @@ async def _run_investigation(
             # `setting_sources=[]`: the CLI would then run the hooks in the pull request's own
             # `.claude/` and read its CLAUDE.md as instructions.
             tools=[],
+            # The CLI's start message lists these two all the same.
+            disallowed_tools=["Monitor", "PushNotification"],
             setting_sources=[],
             strict_mcp_config=True,
             cwd=root,
@@ -485,23 +504,25 @@ async def _run_investigation(
             ),
         )
         turn = 0
-        async for message in query(prompt=prompt, options=options):
-            turn += 1
-            # One span per agent turn. Opened and closed around the message rather than held
-            # open across the await: the SDK yields turn-by-turn, so a span per yielded message
-            # is the honest granularity available without reaching into its internals.
-            with tracer().start_as_current_span(
-                "gate.investigator.turn",
-                context=tracker.span_context,
-                attributes={"gate.turn": turn, "gate.message_type": type(message).__name__},
-            ):
-                text = _message_text(message)
-                if text:
-                    transcript_parts.append(text)
-                if type(message).__name__ == "ResultMessage":
-                    cost = _extract_cost(message, settings)
+        async with limit:
+            async for message in query(prompt=prompt, options=options):
+                turn += 1
+                # One span per agent turn. Opened and closed around the message rather than held
+                # open across the await: the SDK yields turn-by-turn, so a span per yielded message
+                # is the honest granularity available without reaching into its internals.
+                with tracer().start_as_current_span(
+                    "gate.investigator.turn",
+                    context=tracker.span_context,
+                    attributes={"gate.turn": turn, "gate.message_type": type(message).__name__},
+                ):
+                    text = _message_text(message)
+                    if text:
+                        transcript_parts.append(text)
+                    if type(message).__name__ == "ResultMessage":
+                        cost = _extract_cost(message, settings)
     except Exception as exc:  # noqa: BLE001 — failure must land on a human, not the graph
-        cause = without_secrets(str(exc), settings)
+        late = f"it took longer than {_MAX_LOOP_S:g} seconds"
+        cause = late if limit.expired() else without_secrets(str(exc), settings)
         log.info("investigation_error", pr_id=state.pr_id, error=cause)
         return InvestigationReport(
             failed=True,

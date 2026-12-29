@@ -62,6 +62,7 @@ The error names the cause:
 | `… holds no rule` | The file has no `##` heading. Add a rule, or move the file out of the folder. |
 | `heading '…' … has no policy id` | Start the heading with an id in the form above. |
 | `… is not read as a rule` | A heading with an id has one `#` or more than two. Use two. |
+| `… looks like a rule but is no heading` | A line in bold or underlined starts with an id that no rule has. Start it with `## `. If it only names something, such as a standard, write it as plain text. |
 | `rule id … is used twice` | Give one of the two rules another id. |
 | `policy file '…' is missing or unreadable` | The file cannot be opened, or is not UTF-8 text. |
 

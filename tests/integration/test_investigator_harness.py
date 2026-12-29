@@ -7,6 +7,7 @@ inconclusive report so the review lands on a human, never in a stack trace.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import AsyncIterator
 from dataclasses import replace
@@ -132,6 +133,8 @@ async def test_the_agent_gets_only_the_gates_own_tools_and_none_of_the_operators
     assert argv[argv.index("--tools") + 1] == ""  # no built-in tool
     assert "--setting-sources=" in argv  # no settings, hooks, plugins or CLAUDE.md, from anywhere
     assert "--strict-mcp-config" in argv
+    # Tools of the CLI itself that its start message still lists.
+    assert argv[argv.index("--disallowedTools") + 1] == "Monitor,PushNotification"
     assert options.cwd == repo_snapshot_dir(_PR_ID).resolve()
     # The CLI replaces `@path` in a prompt with that file's content, tools or no tools, and the
     # prompt carries file names the pull request's author chose.
@@ -188,6 +191,42 @@ async def test_an_sdk_failure_comes_back_as_an_inconclusive_report(
     assert report.summary == "investigation inconclusive: sdk exploded"
     assert report.failed
     assert report.files_examined == []
+
+
+async def test_a_loop_that_never_ends_is_stopped_and_counts_as_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Turns and tool calls do not grow while the CLI hangs, so only the clock can end it."""
+    closed: list[bool] = []
+
+    async def _hang(prompt: str, options: Any) -> AsyncIterator[Any]:
+        try:
+            yield _Assistant("all looks fine")
+            await asyncio.Event().wait()
+        finally:
+            closed.append(True)  # where the SDK ends the CLI
+
+    monkeypatch.setattr("gate.agents.investigator._MAX_LOOP_S", 0.05, raising=False)
+    monkeypatch.setattr("gate.agents.investigator.query", _hang)
+
+    async with asyncio.timeout(5):
+        report = await run_investigation(_state(), get_settings())
+
+    assert report.failed and closed == [True]
+    assert report.summary == "investigation inconclusive: it took longer than 0.05 seconds"
+
+
+async def test_a_timeout_of_the_sdk_is_not_taken_for_the_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _boom(prompt: str, options: Any) -> AsyncIterator[Any]:
+        raise TimeoutError("control request timed out")
+
+    monkeypatch.setattr("gate.agents.investigator.query", _boom)
+
+    report = await run_investigation(_state(), get_settings())
+
+    assert report.failed and "control request timed out" in report.summary
 
 
 async def test_a_failed_synthesis_turn_still_returns_what_the_loop_saw(

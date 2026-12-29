@@ -16,7 +16,7 @@ uv run uvicorn gate.api.app:app
 Stop: `Ctrl+C`. Log line `app_stopped` confirms clean shutdown.
 
 **Impact of a restart:** reviews mid-flight are lost — a background graph run is not resumed
-automatically after a crash or restart. Reviews **paused at the human gate** are safe: their state
+automatically after a crash or restart, and its page then shows `failed`. Start such a review again. Reviews **paused at the human gate** are safe: their state
 is checkpointed. However, the in-memory list of reviews is session-scoped, so after a restart the
 **Reviews** page starts empty even though the checkpoints remain on disk; a review can still be
 reached by its thread id at `/api/reviews/{thread_id}`.

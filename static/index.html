@@ -227,8 +227,11 @@
       const results = s.rule_results || [];
       if (!results.length) return `<span class="muted">—</span>`;
       const titles = Object.fromEntries((s.policy_context || []).map((c) => [c.policy_id, c.text.split("\n")[0]]));
-      const settled = s.status === "done" || s.status === "awaiting_human";
-      return `${settled ? "" : `<p class="muted">Not final: the review has not finished.</p>`}
+      const note = {
+        running: "Not final: the review has not finished.",
+        failed: "The review failed, so these results are incomplete.",
+      }[s.status];
+      return `${note ? `<p class="muted">${note}</p>` : ""}
         <table><thead><tr><th scope="col">Rule</th><th scope="col">Result</th><th scope="col">Reason</th></tr></thead><tbody>${results.map((r) => `
           <tr><td>${esc(titles[r.policy_id] || r.policy_id)}</td>
           <td><span class="${RESULT_CLASS[r.result] || ""}">${esc(r.result)}</span></td>
@@ -251,12 +254,12 @@
     // the evidence is missing. A failed run counts in semgrep_runs, and scan_problem says why.
     function staticAnalysisHtml(inv) {
       if (!inv.semgrep_runs) return `<span class="muted">—</span>`;
-      if (inv.scan_problem) return `<span class="muted">no scan ran: ${esc(inv.scan_problem)}</span>`;
+      const gap = inv.scan_problem ? `<span class="muted">no complete scan: ${esc(inv.scan_problem)}</span>` : "";
       const rows = inv.static_analysis || [];
-      if (!rows.length) return `<span class="muted">no static findings</span>`;
+      if (!rows.length) return gap || `<span class="muted">no static findings</span>`;
       const byPath = {};
       rows.forEach((f) => { (byPath[f.path] ||= []).push(f); });
-      return Object.entries(byPath).map(([path, fs]) => `
+      return gap + Object.entries(byPath).map(([path, fs]) => `
         <div><strong>${esc(path)}</strong><ul>${fs.map((f) => `
           <li><span class="sev-${esc(f.severity)}">${esc(f.severity)}</span> · ${esc(f.rule_id)}
           ${f.line ? `(line ${esc(f.line)})` : ""} — ${esc(f.message)}</li>`).join("")}</ul></div>`).join("");

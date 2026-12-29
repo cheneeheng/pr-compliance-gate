@@ -45,13 +45,12 @@ class _FakeGraph:
     async def aget_state(self, _config: dict[str, Any]) -> _Snapshot:
         return self._snapshot
 
-    def ainvoke(self, arg: Any, _config: dict[str, Any]) -> Any:
+    async def aupdate_state(self, _config: Any, state: Any, as_node: str) -> None:
+        self.stored = state
+
+    async def ainvoke(self, arg: Any, _config: dict[str, Any]) -> Any:
         self.started.append(arg)
-
-        async def _noop() -> dict[str, Any]:
-            return {}
-
-        return _noop()
+        await asyncio.Event().wait()  # still running, until the server stops
 
 
 @contextmanager
