@@ -175,6 +175,27 @@ async def test_a_clean_scan_returns_no_findings(
     assert findings == [] and reason is None
 
 
+async def test_changed_files_are_named_to_the_scanner_and_a_gap_in_one_is_reported(
+    workspace: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    changed = workspace / "src" / "acme" / "audit.py"
+    changed.write_text("#" * 1_000_001, encoding="utf-8")
+    errors = [
+        {"type": "Timeout", "path": str(changed)},
+        {"type": "Timeout", "path": str(changed)},  # one per rule
+        {"type": "Timeout", "path": str(workspace / "untouched.py")},
+        {"type": "Rule"},
+    ]
+    captured = _stub(monkeypatch, _Proc(json.dumps({**_RESULTS, "errors": errors}).encode()))
+
+    findings, reason = await run_semgrep(workspace, workspace, settings, [changed])
+
+    assert captured["argv"][-2:] == [str(workspace), str(changed)]
+    assert "--max-target-bytes=1000001" in captured["argv"]  # no higher than this change needs
+    assert len(findings) == 3
+    assert reason == "changed files not scanned in full: src/acme/audit.py"
+
+
 # ---- degradation paths --------------------------------------------------------------------------
 
 

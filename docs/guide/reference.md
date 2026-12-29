@@ -194,8 +194,8 @@ A finding on a rule the gate does not hold gets no result. A scan match names a 
 starts with the id and a colon, as in `SEC-02: …`. The scan reads the whole repository, so its match can be
 in code the pull request did not touch, which is why the rule is `undecided` and not `broken`.
 
-After an investigation in which no scan ended well, every reason ends with `(no static scan ran: …)` and the
-cause. The result does not change, because the scanner is optional.
+After an investigation in which no scan covered every changed file, every reason ends with
+`(no complete static scan: …)` and the cause. The result does not change, because the scanner is optional.
 
 A client that never sends a decision still finds every result in `rule_results` once `status` is
 `awaiting_human`.

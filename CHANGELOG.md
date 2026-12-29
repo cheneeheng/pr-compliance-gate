@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - When an investigation failed, the reason of each undecided rule names the cause.
-- After an investigation without a static scan, the reason of each rule says that none ran and why, such as
+- After an investigation without a complete static scan, the reason of each rule says so and why, such as
   a missing scanner or a timeout. The page no longer shows "no static findings" for a scan that failed.
 - **Breaking: every rule is checked on every pull request**, whatever the risk score and the kind of
   change. Before, a score below `GATE_RISK_THRESHOLD` approved with no rule checked, and a documentation
@@ -67,6 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The static scan covers every file that the pull request changes. It used to pass over folders such as
+  `tests/` and `vendor/` and over files above 1 MB, without a word. A changed file that it cannot read as
+  code, or not in time, is named in the reason of each rule and on the page.
 - An own rule whose title is not a `##` heading, such as a line `**PRIV-02 — Title**` or an underlined
   one, stops the start instead of vanishing into the rule above it. An id in bold in a heading, as in
   `## **PRIV-02** — Title`, is read.

@@ -228,7 +228,7 @@ async def test_a_scan_in_any_round_counts(
 
     monkeypatch.setattr("gate.graph.nodes.investigate.run_investigation", _round)
     values = await pipeline.run()
-    note = f" (no static scan ran: {said})" if said else "no concern"
+    note = f" (no complete static scan: {said})" if said else "no concern"
     assert all(r.reason.endswith(note) for r in values["rule_results"])
 
 

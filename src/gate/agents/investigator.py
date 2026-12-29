@@ -78,6 +78,7 @@ class _Tracker:
     max_file_chars: int
     max_semgrep_runs: int
     max_semgrep_results: int
+    files_changed: list[str] = field(default_factory=list)  # each scan covers them
     tool_calls: int = 0
     files_examined: list[str] = field(default_factory=list)
     semgrep_runs: int = 0
@@ -254,8 +255,8 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
 
     @tool(
         "run_semgrep",
-        "Run the pinned local semgrep ruleset over a path inside the workspace and return "
-        "rule id, path, line and message for each hit.",
+        "Run the pinned local semgrep ruleset over a path inside the workspace, and always over "
+        "every file changed in this PR. Returns rule id, path, line and message for each hit.",
         {"path": str},
     )
     async def run_semgrep_tool(args: dict[str, object]) -> dict[str, object]:
@@ -277,16 +278,21 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             # falling back to read_file.
             scanned = tracker.semgrep_runs > 0 and not tracker.scan_problem
             tracker.semgrep_runs += 1
-            findings, reason = await run_semgrep(path, root, settings)
+            changed = [file for name in tracker.files_changed if (file := _resolve(name))]
+            findings, reason = await run_semgrep(
+                path, root, settings, [file for file in changed if file.is_file()]
+            )
             tracker.scan_problem = "" if scanned else in_a_few_words(reason or "")
             # Rule-hit count on the span; the span's own timing supplies the duration.
             span.set_attribute("gate.semgrep.rule_hits", len(findings))
-            if reason is not None:
+            if reason is not None and not findings:
                 return _tool_text(f"semgrep unavailable: {reason}", is_error=True)
             limit = tracker.max_semgrep_results
             tracker.static_findings += findings[:limit]
             tracker.static_findings += _blocking_past_limit(findings[limit:])
             answer = render_semgrep(findings, tracker.max_semgrep_results)
+            if reason is not None:
+                answer = f"[incomplete: {reason}]\n{answer}"
             return _tool_text(_truncate(answer, tracker.max_file_chars))
 
     return [read_file, grep_repo, list_dir, run_semgrep_tool]
@@ -431,6 +437,7 @@ async def _run_investigation(
         max_file_chars=settings.gate_investigator_max_file_chars,
         max_semgrep_runs=settings.gate_semgrep_max_runs,
         max_semgrep_results=settings.gate_semgrep_max_results,
+        files_changed=state.files_changed,
         span_context=trace.set_span_in_context(span),
     )
     if not root.is_dir():

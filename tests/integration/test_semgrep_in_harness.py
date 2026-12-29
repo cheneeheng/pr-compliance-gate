@@ -47,7 +47,7 @@ def _stub_scan(
 ) -> list[Path]:
     scanned: list[Path] = []
 
-    async def _run(target: Path, _root: Path, _settings: Settings) -> Any:
+    async def _run(target: Path, _root: Path, _settings: Settings, _changed: Any) -> Any:
         scanned.append(target)
         return findings, reason
 
@@ -131,6 +131,37 @@ async def test_a_failed_run_still_spends_a_run_and_a_tool_call(
     assert result["is_error"] is True
     assert "semgrep unavailable" in result["content"][0]["text"]
     assert tracker.semgrep_runs == 1 and tracker.tool_calls == 1
+
+
+async def test_a_scan_with_a_gap_keeps_its_matches_and_says_so(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tracker = _tracker()
+    _stub_scan(monkeypatch, [_hit()], reason="changed files not scanned in full: a.py")
+
+    result = await _tool(workspace, tracker)({"path": "."})
+
+    text = result["content"][0]["text"]
+    assert "not scanned in full: a.py" in text and "gate-sec-01-new-network-egress" in text
+    assert len(tracker.static_findings) == 1
+    assert tracker.scan_problem == "changed files not scanned in full: a.py"
+
+
+async def test_every_changed_file_that_is_there_goes_to_the_scanner(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (workspace / "out.py").symlink_to("../outside.py")
+    tracker = _tracker(files_changed=["src/audit.py", "deleted.py", "../outside.py", "out.py"])
+    seen: list[Any] = []
+
+    async def _run(*args: Any) -> Any:
+        seen.append(args[3])
+        return [], None
+
+    monkeypatch.setattr(investigator_mod, "run_semgrep", _run)
+    await _tool(workspace.resolve(), tracker)({"path": "."})
+
+    assert seen == [[workspace.resolve() / "src" / "audit.py"]]
 
 
 @pytest.mark.parametrize(
