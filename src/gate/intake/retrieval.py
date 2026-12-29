@@ -38,10 +38,12 @@ _ID_FORM = (
 # having no id, so nothing is lost in silence. Parse the Markdown if rules need such examples.
 _HEADING = re.compile(r"^ {0,3}##(?!#)", re.MULTILINE)
 _OTHER_HEADING = re.compile(r"^ {0,3}(?:#|#{3,})(?!#)[ \t]*(.*)$", re.MULTILINE)
-# A line that stands where a heading would: bold as a whole, bold up to a dash or a colon, or
-# underlined. Plain text and list items are left out, because they often only name a rule.
+# A line that stands where a heading would: bold as a whole, bold up to a dash or a colon, an id in
+# bold before any text, or underlined. Plain text and list items are left out, because they often
+# only name a rule.
 _LIKE_A_HEADING = re.compile(
     r"^ {0,3}(?:(\*\*|__)(?P<bold>.+?)(?::\1|\1[ \t]*(?:$|[-–—:]))"
+    r"|(?:\*\*|__)(?P<id>[A-Z][A-Z0-9-]*[0-9])(?:\*\*|__)[ \t]+\S"
     r"|(?P<underlined>\S.*)\n {0,3}(?:=+|-+)[ \t]*$)",
     re.MULTILINE,
 )
@@ -132,7 +134,7 @@ def _refuse_lost_rules(path: Path, text: str, held: Collection[str]) -> None:
     An id that the gate holds is no lost rule: the text then only names that rule.
     """
     for match in _LIKE_A_HEADING.finditer(text):
-        title = match["bold"] or match["underlined"]
+        title = match["bold"] or match["id"] or match["underlined"]
         policy_id = _policy_id(title)
         if policy_id and policy_id not in held:
             raise PolicyIndexError(

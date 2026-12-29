@@ -259,6 +259,8 @@ def test_a_heading_in_bold_is_read_like_a_plain_one(corpus: Path, title: str) ->
         "**PRIV-02** - b",
         "**PRIV-02**: b",
         "**PRIV-02:** b",
+        "**PRIV-02** No cookies",
+        "__PRIV-02__ No cookies",
         "PRIV-02 — B\n-----------",
         "PRIV-02 — B\n===========",
     ],
@@ -275,7 +277,7 @@ def test_a_rule_that_is_no_heading_stops_the_start(corpus: Path, text: str, line
     [
         "**SEC-01** - a predefined rule that says more.",
         "**PRIV-01**: see above.",
-        "**ISO-27001** asks for the same.",
+        "**SEC-01** asks for the same.",
         "ISO-27001 - the standard behind it.",
         "- **ISO-27001**: the standard behind it.",
         "This follows **ISO-27001**.",
