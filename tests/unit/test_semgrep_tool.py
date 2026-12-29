@@ -175,6 +175,18 @@ async def test_a_clean_scan_returns_no_findings(
     assert findings == [] and reason is None
 
 
+async def test_the_scanner_runs_in_the_parent_of_the_workspace(
+    workspace: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """From a folder that does not hold the workspace, semgrep takes 0.1 s for each file that is
+    named to it, so 1000 changed files would use up the time limit."""
+    captured = _stub(monkeypatch, _Proc(b'{"results": []}', returncode=0))
+
+    await run_semgrep(workspace, workspace, settings)
+
+    assert captured["kwargs"]["cwd"] == workspace.parent  # not in it: that is the author's
+
+
 async def test_changed_files_are_named_to_the_scanner_and_a_gap_in_one_is_reported(
     workspace: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:

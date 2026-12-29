@@ -128,6 +128,9 @@ async def run_semgrep(
             *argv,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            # From any folder that does not hold the workspace, semgrep takes 0.1 s per named file.
+            # Not the workspace itself: Windows looks for programs in the working folder first.
+            cwd=root.parent,
             start_new_session=True,
         )
     except FileNotFoundError:
