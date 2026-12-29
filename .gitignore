@@ -25,5 +25,5 @@ eval-results/
 # Coverage
 .coverage
 
-# Agent workspace: a nested checkout of this project's branch in a separate repository
-.agents_workspace/
+# Agent workspace: a checkout, or a link to one, of this project's branch in a separate repository
+.agents_workspace
