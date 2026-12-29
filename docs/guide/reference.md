@@ -137,7 +137,7 @@ Every other field is last-write-wins.
 | Specialist | `security`, `license` |
 | Finding severity | `info`, `warn`, `block` |
 | Rule result | `passed`, `warning`, `broken`, `undecided` |
-| Escalation reason | `timeout`, `incomplete_answer`, `disagreement`, `max_cycles`, `diff_truncated`, `unknown_policy`, `investigation_failed`, `static_block`, `pr_too_large`, `source_unavailable` |
+| Escalation reason | `timeout`, `incomplete_answer`, `max_cycles`, `diff_truncated`, `unknown_policy`, `investigation_failed`, `static_block`, `pr_too_large`, `source_unavailable`, and `disagreement` in reviews stored by an older version |
 | Decision action | `approve`, `reject`, `request_info` |
 | Verdict outcome | `approved`, `rejected`, `auto_approved` |
 | Source | `fixture`, `github` |
@@ -171,9 +171,8 @@ call. Any other review goes through both specialists, whatever its risk score.
    (`static_block`) and for a failed investigation (`investigation_failed`).
 3. A finding needs more context **and** loop budget remains → investigate.
 4. A finding needs more context and the budget is spent → escalate `max_cycles` → human gate.
-5. Two specialists rated the same policy differently → escalate `disagreement` → human gate.
-6. A rule is `broken` or `undecided`, or a person asked for more information → human gate.
-7. Otherwise → verdict.
+5. A rule is `broken` or `undecided`, or a person asked for more information → human gate.
+6. Otherwise → verdict.
 
 The loop counter is incremented only by the investigation step, so resuming from a checkpoint
 cannot double-count it.

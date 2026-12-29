@@ -49,7 +49,7 @@ class EscalationReason(StrEnum):
     timeout = "timeout"
     # A specialist's model reached its output limit or refused.
     incomplete_answer = "incomplete_answer"
-    disagreement = "disagreement"
+    disagreement = "disagreement"  # no longer given, and kept so that stored reviews still open
     max_cycles = "max_cycles"
     # Raised by `PRSource.load` before the graph has a diff, and routed by the intake
     # short-circuit rather than by reconcile (which only runs after the specialists).

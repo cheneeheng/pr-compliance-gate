@@ -94,7 +94,7 @@ when the operator pages are not enough.
 | **Investigation** | An autonomous sub-agent that reads the repository snapshot under hard budgets when a specialist cannot decide from the diff alone. This is the cost gate: it runs only for an open question. |
 | **Reconcile** | The routing step. Plain application code, no model: it reads the findings and the loop budget, gives every rule its result, and decides investigate, human gate, or verdict. |
 | **Static analysis** | Semgrep results the investigation collected, using a committed local ruleset. Each hit names a rule, a file and line, and the policy it maps to. |
-| **Escalation** | The recorded reason a review needed a human — `timeout`, `incomplete_answer`, `disagreement`, `max_cycles`, `diff_truncated`, `unknown_policy`, `investigation_failed`, `static_block`, `pr_too_large`, or `source_unavailable`. |
+| **Escalation** | The recorded reason a review needed a human — `timeout`, `incomplete_answer`, `max_cycles`, `diff_truncated`, `unknown_policy`, `investigation_failed`, `static_block`, `pr_too_large`, or `source_unavailable`. |
 | **Human gate** | The pause where a review waits for your **Approve**, **Reject**, or **Request more info**. |
 | **Verdict** | The terminal outcome — `approved`, `rejected`, or `auto_approved`. |
 | **Checkpoint** | The saved state written after every pipeline step, which is why a review waiting at the human gate survives a restart. |

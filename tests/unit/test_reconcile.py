@@ -1,8 +1,4 @@
-"""reconcile routing-brain unit tests — all seven rules.
-
-Rule 5 (disagreement) fires on what survives rule 2: a severity split between specialists on one
-policy, with no block anywhere (a block would have escalated at rule 2).
-"""
+"""reconcile routing-brain unit tests."""
 
 from __future__ import annotations
 
@@ -10,7 +6,6 @@ from gate.graph.nodes.reconcile import (
     ROUTE_HUMAN_GATE,
     ROUTE_INVESTIGATE,
     ROUTE_VERDICT,
-    _has_disagreement,
     reconcile,
 )
 from gate.graph.state import (
@@ -61,34 +56,6 @@ async def test_rule4_needs_context_budget_exhausted_escalates() -> None:
     assert update["escalation"].reason == "max_cycles"  # type: ignore[union-attr]
 
 
-async def test_rule5_contested_policy_escalates_disagreement() -> None:
-    state = _state(
-        specialist_findings=[
-            _finding(specialist=Specialty.security, severity=Severity.warn, policy_id="SEC-01"),
-            _finding(specialist=Specialty.license, severity=Severity.info, policy_id="SEC-01"),
-        ]
-    )
-    update = await reconcile(state)
-    assert update["route"] == ROUTE_HUMAN_GATE
-    assert update["escalation"].reason == "disagreement"  # type: ignore[union-attr]
-
-
-async def test_rule7_clean_routes_verdict() -> None:
+async def test_rule6_clean_routes_verdict() -> None:
     state = _state(specialist_findings=[_finding(severity=Severity.info)])
     assert (await reconcile(state))["route"] == ROUTE_VERDICT
-
-
-def test_disagreement_predicate_ignores_single_specialist() -> None:
-    findings = [
-        _finding(specialist=Specialty.security, severity=Severity.warn, policy_id="SEC-01"),
-        _finding(specialist=Specialty.security, severity=Severity.info, policy_id="SEC-01"),
-    ]
-    assert _has_disagreement(findings) == (False, "")
-
-
-def test_disagreement_predicate_ignores_agreeing_specialists() -> None:
-    findings = [
-        _finding(specialist=Specialty.security, severity=Severity.warn, policy_id="SEC-01"),
-        _finding(specialist=Specialty.license, severity=Severity.warn, policy_id="SEC-01"),
-    ]
-    assert _has_disagreement(findings) == (False, "")

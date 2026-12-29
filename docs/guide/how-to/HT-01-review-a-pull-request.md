@@ -134,7 +134,6 @@ Present only when the review was escalated. The reason is one of:
 - `timeout` — a specialist exceeded its time budget.
 - `incomplete_answer` — a specialist's model reached its output limit or refused to answer.
 - `max_cycles` — questions remained after the investigation budget was spent.
-- `disagreement` — the two specialists rated the same policy differently.
 - `diff_truncated` — the diff is longer than `GATE_MAX_DIFF_CHARS`, or it does not show the content of
   a changed file, such as an image, a submodule or a Git LFS file. The text says which and names the files.
 - `unknown_policy` — a specialist cited a rule it was not given.

@@ -161,6 +161,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The escalation reason `disagreement` is no longer given. Each rule has one specialist, so two that rate one
+  rule differently already go to a person with `unknown_policy`. Stored reviews with the old reason still open.
 - `GATE_GH_MCP_COMMAND` and the direct `mcp` dependency. The setting is ignored if still present.
 - Stop tracking the `.agents_workspace/` planning material (iteration plans, `ARCHITECTURE.md`,
   the decision log, the v2 backlog) in this repository. Code comments that cite `ITER_*`,
