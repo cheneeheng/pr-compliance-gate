@@ -39,8 +39,10 @@ _SEVERITY: dict[str, Severity] = {
 # semgrep exits 1 when it finds something and 0 when it does not. Both are successful runs.
 _OK_RETURN_CODES = (0, 1)
 
-# semgrep's own limit for one file. A larger file that the pull request changes raises it.
+# semgrep's own limit for one file. A larger file that the pull request changes raises it, up to a
+# ceiling, because one huge file would use up the time of the whole scan.
 _MAX_FILE_BYTES = 1_000_000
+_MAX_CHANGED_FILE_BYTES = 5_000_000
 
 
 def rules_dir(settings: Settings) -> Path:
@@ -77,10 +79,14 @@ def _shape(results: list[dict[str, Any]], root: Path) -> list[StaticFinding]:
     return findings
 
 
-def _gaps(errors: list[dict[str, Any]], root: Path, changed: Sequence[Path]) -> str | None:
-    """Name the changed files that semgrep could not read as code, or not in time."""
+def _gaps(
+    errors: list[dict[str, Any]], root: Path, changed: Sequence[Path], huge: Sequence[Path]
+) -> str | None:
+    """Name the changed files that are too large, not readable as code, or not read in time."""
     failed = {Path(str(error["path"])).resolve() for error in errors if error.get("path")}
     names = [_display(str(path), root) for path in changed if path in failed]
+    limit = f"over {_MAX_CHANGED_FILE_BYTES // 1_000_000} MB"
+    names += [f"{_display(str(path), root)} ({limit})" for path in huge]
     return f"changed files not scanned in full: {', '.join(names)}" if names else None
 
 
@@ -101,6 +107,10 @@ async def run_semgrep(
     if not config.is_dir():
         return [], f"no ruleset at {config}"
 
+    sizes = {path: path.stat().st_size for path in changed}
+    named = [path for path, size in sizes.items() if size <= _MAX_CHANGED_FILE_BYTES]
+    huge = [path for path in sizes if path not in named]
+
     # Fixed argv, never `shell=True`: every element comes from config or a sandbox-checked path,
     # never from model output. The config path is the absolute resolved directory, never the
     # literal `rules/` — a relative config path re-introduces the CWD assumption the asset
@@ -120,8 +130,8 @@ async def run_semgrep(
         f"--x-semgrepignore-filename=.gate-{secrets.token_hex(16)}",
         "--timeout",
         str(int(settings.gate_semgrep_timeout_s)),
-        f"--max-target-bytes={max([_MAX_FILE_BYTES, *(p.stat().st_size for p in changed)])}",
-        *dict.fromkeys(str(path) for path in (target, *changed)),
+        f"--max-target-bytes={max([_MAX_FILE_BYTES, *(sizes[path] for path in named)])}",
+        *dict.fromkeys(str(path) for path in (target, *named)),
     ]
     try:
         process = await asyncio.create_subprocess_exec(
@@ -155,7 +165,7 @@ async def run_semgrep(
         payload = json.loads(stdout)
     except json.JSONDecodeError:
         return [], "unparseable JSON output"
-    gaps = _gaps(list(payload.get("errors", [])), root, changed)
+    gaps = _gaps(list(payload.get("errors", [])), root, named, huge)
     return _shape(list(payload.get("results", [])), root), gaps
 
 

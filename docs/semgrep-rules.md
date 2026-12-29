@@ -269,8 +269,8 @@ scanned", and that distinction is exactly what a reviewer needs.
 - **Semgrep's own skip list applies to files the pull request leaves alone.** A scan passes over folders
   such as `tests/` and `vendor/` and over files larger than 1 MB, and does not say so. Every changed file
   is named to semgrep one by one, which turns both off for it. The size limit rises to the largest changed
-  file, so an unchanged file up to that size is scanned too. A changed file with a syntax error, or one
-  that takes too long, is reported as not scanned in full.
+  file, up to 5 MB, so an unchanged file up to that size is scanned too. A changed file that is larger, has
+  a syntax error or takes too long is reported as not scanned in full.
 - **`GATE_SEMGREP_MAX_RUNS = 2`.** An investigation cannot scan more than twice, so a very large
   workspace cannot be swept directory by directory.
 

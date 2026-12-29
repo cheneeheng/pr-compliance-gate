@@ -71,3 +71,14 @@ async def test_a_changed_file_that_cannot_be_read_as_code_is_named(tmp_path: Pat
     assert [f.path for f in findings] == ["fine.py"]  # what it did find is kept
     # An untouched file is no part of the review.
     assert (await run_semgrep(tmp_path, tmp_path, Settings(), [fine]))[1] is None
+
+
+async def test_a_huge_changed_file_does_not_cost_the_matches_in_the_others(tmp_path: Path) -> None:
+    huge, small = tmp_path / "huge.py", tmp_path / "small.py"
+    huge.write_text(_SECRET + "#" * 5_000_000, encoding="utf-8")
+    small.write_text(_SECRET, encoding="utf-8")
+
+    findings, reason = await run_semgrep(tmp_path, tmp_path, Settings(), [huge, small])
+
+    assert [f.path for f in findings] == ["small.py"]
+    assert reason == "changed files not scanned in full: huge.py (over 5 MB)"

@@ -77,8 +77,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The investigator is told when a search has more matches than the 40 it is shown, so many harmless ones no
   longer hide the rest in silence.
 - The static scan covers every file that the pull request changes. It used to pass over folders such as
-  `tests/` and `vendor/` and over files above 1 MB, without a word. A changed file that it cannot read as
-  code, or not in time, is named in the reason of each rule and on the page.
+  `tests/` and `vendor/` and over files above 1 MB, without a word. A changed file that is over
+  5 MB, or that it cannot read as code or not in time, is named in the reason of each rule and on the page.
 - An own rule whose title is not a `##` heading, such as a line `**PRIV-02 — Title**` or an underlined
   one, stops the start instead of vanishing into the rule above it. An id in bold in a heading, as in
   `## **PRIV-02** — Title`, is read.
