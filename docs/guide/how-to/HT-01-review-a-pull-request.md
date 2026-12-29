@@ -143,8 +143,8 @@ Present only when the review was escalated. The reason is one of:
 - `pr_too_large` — the pull request changes more files than `GATE_GH_MAX_FILES`, or more than
   GitHub will serve as one diff. The gate refuses
   rather than reviewing a subset. Split the pull request, or ask your operator to raise the cap.
-- `source_unavailable` — GitHub could not be reached, rate-limited the fetch, or the repository
-  could not be cloned. Retry later; if it repeats, it is an operator issue.
+- `source_unavailable` — GitHub could not be reached, rate-limited the fetch, the repository
+  could not be cloned, or the pull request got new commits twice while it was loading. Retry later; if it repeats, it is an operator issue.
 
 The last two happen while the pull request is being fetched, before any model runs. A review that
 escalates for either reason has empty **Classification**, **Risk**, and **Findings** panels, and every

@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A push to the pull request while it loads no longer pairs the diff of one commit with the files of
+  another. The gate loads it again once. After a second push the review goes to a person with that cause.
 - The investigator is told when a search has more matches than the 40 it is shown, so many harmless ones no
   longer hide the rest in silence.
 - The static scan covers every file that the pull request changes. It used to pass over folders such as

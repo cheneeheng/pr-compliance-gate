@@ -198,6 +198,55 @@ async def _all_changed_files(client: httpx.AsyncClient, ref: PRRef) -> list[str]
     return paths
 
 
+def _ref_from(data: dict[str, Any], owner: str, repo: str, number: int) -> PRRef:
+    return PRRef(
+        owner=owner,
+        repo=repo,
+        number=number,
+        head_sha=data["head"]["sha"],
+        base_sha=data["base"]["sha"],
+        html_url=data["html_url"],
+        title=data["title"],
+    )
+
+
+async def _files_and_diff(
+    client: httpx.AsyncClient, ref: PRRef, max_files: int
+) -> tuple[list[str], str]:
+    files = await _all_changed_files(client, ref)
+    if len(files) > max_files:
+        raise PRTooLargeError(f"{len(files)} changed files exceeds GATE_GH_MAX_FILES={max_files}")
+    diff = await _get_with_retry(
+        client,
+        "diff",
+        _pull_path(ref.owner, ref.repo, ref.number),
+        accept="application/vnd.github.diff",
+    )
+    return files, diff.text
+
+
+async def _load_one_commit(
+    client: httpx.AsyncClient, ref: PRRef, max_files: int
+) -> tuple[PRRef, list[str], str]:
+    """The files and the diff, with the commit they belong to.
+
+    GitHub serves both for the newest commit only, so a push in between would mix two commits. The
+    commit is looked up again afterwards, and one push is forgiven.
+    """
+    for _ in range(2):
+        files, diff = await _files_and_diff(client, ref, max_files)
+        path = _pull_path(ref.owner, ref.repo, ref.number)
+        data = (await _get_with_retry(client, "pull", path)).json()
+        now = _ref_from(data, ref.owner, ref.repo, ref.number)
+        if now.head_sha == ref.head_sha:
+            return ref, files, diff
+        log.info("github_head_moved", pr_id=display_id(ref), head_sha=now.head_sha)
+        ref = now
+    raise SourceUnavailableError(
+        "the pull request got new commits twice while it was loading. Start the review again"
+    )
+
+
 class GitHubSource:
     source_name: Literal["fixture", "github"] = "github"
 
@@ -208,15 +257,7 @@ class GitHubSource:
         owner, repo, number = parse_pr_url(ref_input)
         async with _client(get_settings()) as client:
             data = (await _get(client, "pull", _pull_path(owner, repo, number))).json()
-        return PRRef(
-            owner=owner,
-            repo=repo,
-            number=number,
-            head_sha=data["head"]["sha"],
-            base_sha=data["base"]["sha"],
-            html_url=data["html_url"],
-            title=data["title"],
-        )
+        return _ref_from(data, owner, repo, number)
 
     async def load(self, ref_input: str, ref: PRRef | None) -> PRPayload:
         settings = get_settings()
@@ -224,17 +265,8 @@ class GitHubSource:
         pr_id = display_id(resolved)
         try:
             async with _client(settings) as client:
-                files = await _all_changed_files(client, resolved)
-                if len(files) > settings.gate_gh_max_files:
-                    raise PRTooLargeError(
-                        f"{len(files)} changed files exceeds GATE_GH_MAX_FILES="
-                        f"{settings.gate_gh_max_files}"
-                    )
-                diff = await _get_with_retry(
-                    client,
-                    "diff",
-                    _pull_path(resolved.owner, resolved.repo, resolved.number),
-                    accept="application/vnd.github.diff",
+                resolved, files, diff = await _load_one_commit(
+                    client, resolved, settings.gate_gh_max_files
                 )
             workspace = await materialize(
                 f"https://github.com/{resolved.owner}/{resolved.repo}.git",
@@ -251,7 +283,7 @@ class GitHubSource:
             pr_id=pr_id,
             title=resolved.title,
             # Whole, never cut here: a cut the graph cannot see is a change nobody reviewed.
-            diff=diff.text,
+            diff=diff,
             files_changed=files,
             workspace_path=str(workspace),
         )
