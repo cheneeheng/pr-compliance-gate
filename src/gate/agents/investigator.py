@@ -63,6 +63,10 @@ _ALLOWED_TOOLS = [
 ]
 # Blocking scan matches kept past GATE_SEMGREP_MAX_RESULTS.
 _MAX_EXTRA_BLOCKS = 20
+# The turn and tool budgets do not grow while the CLI hangs, so the clock ends the loop too.
+# less-code: an estimate with room for the default 8 turns and 2 scans. Make it a setting if
+# somebody raises GATE_INVESTIGATOR_MAX_TURNS and runs into it.
+_MAX_LOOP_S = 900.0
 _GREP_MAX_HITS = 40
 _GREP_MAX_LINE_CHARS = 300
 # What one search reads. The tree is the pull request author's, so neither has a natural bound.
@@ -461,6 +465,7 @@ async def _run_investigation(
     prompt = _build_prompt(state, questions)
     transcript_parts: list[str] = []
     cost = 0.0
+    limit = asyncio.timeout(_MAX_LOOP_S)
     try:
         options = ClaudeAgentOptions(
             model=settings.gate_model_investigator,
@@ -495,23 +500,25 @@ async def _run_investigation(
             ),
         )
         turn = 0
-        async for message in query(prompt=prompt, options=options):
-            turn += 1
-            # One span per agent turn. Opened and closed around the message rather than held
-            # open across the await: the SDK yields turn-by-turn, so a span per yielded message
-            # is the honest granularity available without reaching into its internals.
-            with tracer().start_as_current_span(
-                "gate.investigator.turn",
-                context=tracker.span_context,
-                attributes={"gate.turn": turn, "gate.message_type": type(message).__name__},
-            ):
-                text = _message_text(message)
-                if text:
-                    transcript_parts.append(text)
-                if type(message).__name__ == "ResultMessage":
-                    cost = _extract_cost(message, settings)
+        async with limit:
+            async for message in query(prompt=prompt, options=options):
+                turn += 1
+                # One span per agent turn. Opened and closed around the message rather than held
+                # open across the await: the SDK yields turn-by-turn, so a span per yielded message
+                # is the honest granularity available without reaching into its internals.
+                with tracer().start_as_current_span(
+                    "gate.investigator.turn",
+                    context=tracker.span_context,
+                    attributes={"gate.turn": turn, "gate.message_type": type(message).__name__},
+                ):
+                    text = _message_text(message)
+                    if text:
+                        transcript_parts.append(text)
+                    if type(message).__name__ == "ResultMessage":
+                        cost = _extract_cost(message, settings)
     except Exception as exc:  # noqa: BLE001 — failure must land on a human, not the graph
-        cause = without_secrets(str(exc), settings)
+        late = f"it took longer than {_MAX_LOOP_S:g} seconds"
+        cause = late if limit.expired() else without_secrets(str(exc), settings)
         log.info("investigation_error", pr_id=state.pr_id, error=cause)
         return InvestigationReport(
             failed=True,

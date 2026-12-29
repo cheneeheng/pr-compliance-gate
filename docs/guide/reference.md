@@ -230,7 +230,8 @@ The Claude Code CLI that runs the sub-agent starts isolated: no built-in tools, 
 Claude Code settings, hooks, plugins or MCP servers, and no `CLAUDE.md` or `.claude/` from the pull
 request. An organization's managed Claude Code settings on the machine still apply.
 
-Turn, tool-call, per-file byte, and semgrep run/result budgets are enforced by the harness, and the
+Turn, tool-call, per-file byte, and semgrep run/result budgets and a limit of 15 minutes for the tool loop
+are enforced by the harness, and the
 harness — not the model — reports the tool-call count, semgrep run count, cost estimate, static
 findings, and list of files examined. A failed semgrep run still spends a run and a tool call, so a
 broken scanner cannot be retried for free.

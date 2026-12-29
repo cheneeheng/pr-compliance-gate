@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An investigation that hangs ends after 15 minutes and counts as failed, so the review goes to a person. Its
+  tool loop had a limit on turns and tool calls and none on time.
 - A review that was running when the server stopped reads as `failed` with that cause after the next start.
   Its page used to say `running` for ever, or that the review was not found when it was still loading.
 - A push to the pull request while it loads no longer pairs the diff of one commit with the files of
