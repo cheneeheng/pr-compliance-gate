@@ -67,7 +67,8 @@ One row for every rule the gate holds, with its result and the reason:
 | `undecided` | Nobody can say. The reason names why: part of the change was not seen, a specialist ran out of time, gave no complete answer or cited a rule it was not given, a question is still open, the specialists disagree, an investigation failed, or the static scan found a blocking match. |
 
 One `broken` or `undecided` rule is enough to send the review to a person. While the review runs, the
-panel says **Not final**, and a rule that no specialist has checked yet reads `undecided`.
+panel says **Not final**, and a rule that no specialist has checked yet reads `undecided`. When the review
+failed, the panel says that the results are incomplete.
 
 A changed file that the diff shows only as `Binary files ... differ`, such as an image, or only as an
 id, which is a submodule or a Git LFS file, is seen by no model, so every rule without a `block` finding is `undecided`. The reason names the files. Look at them yourself.

@@ -67,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The page of a failed review says that its results are incomplete, not that the review has not finished.
 - An investigation that hangs ends after 15 minutes and counts as failed, so the review goes to a person. Its
   tool loop had a limit on turns and tool calls and none on time.
 - A review that was running when the server stopped reads as `failed` with that cause after the next start.

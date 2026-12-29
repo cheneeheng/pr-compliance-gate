@@ -227,8 +227,11 @@
       const results = s.rule_results || [];
       if (!results.length) return `<span class="muted">—</span>`;
       const titles = Object.fromEntries((s.policy_context || []).map((c) => [c.policy_id, c.text.split("\n")[0]]));
-      const settled = s.status === "done" || s.status === "awaiting_human";
-      return `${settled ? "" : `<p class="muted">Not final: the review has not finished.</p>`}
+      const note = {
+        running: "Not final: the review has not finished.",
+        failed: "The review failed, so these results are incomplete.",
+      }[s.status];
+      return `${note ? `<p class="muted">${note}</p>` : ""}
         <table><thead><tr><th scope="col">Rule</th><th scope="col">Result</th><th scope="col">Reason</th></tr></thead><tbody>${results.map((r) => `
           <tr><td>${esc(titles[r.policy_id] || r.policy_id)}</td>
           <td><span class="${RESULT_CLASS[r.result] || ""}">${esc(r.result)}</span></td>
