@@ -246,7 +246,7 @@ that start with `LIC-` go to the license specialist, all others to the security 
 [HT-05](how-to/HT-05-add-your-own-rules.md).
 
 The index is validated at startup. The server refuses to start if the index lists no file or has another
-key, a named file is missing or holds no rule, a `##` heading does not begin with a policy id like `SEC-01`, an id is used
+key, a named file is missing or holds no rule, a `##` heading does not begin with a policy id like `SEC-01`, a bold or underlined line starts with an id that no rule has, an id is used
 twice, or the folder in `GATE_EXTRA_POLICY_DIR` cannot be read or holds no rule.
 
 ## Span vocabulary

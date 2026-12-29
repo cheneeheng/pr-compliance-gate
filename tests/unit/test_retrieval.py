@@ -241,6 +241,54 @@ def test_broken_own_rules_stop_the_start_with_the_cause(
         validate_policy_index(_own(corpus, **files))
 
 
+@pytest.mark.parametrize("title", ["**PRIV-02** — B", "**PRIV-02 — B**", "__PRIV-02__ — B"])
+def test_a_heading_in_bold_is_read_like_a_plain_one(corpus: Path, title: str) -> None:
+    settings = _own(corpus, a=f"## PRIV-01 — A\n\nText.\n\n## {title}\n\nMore.\n")
+    assert [c.policy_id for c in retrieve(settings)][-2:] == ["PRIV-01", "PRIV-02"]
+    (corpus / "own" / "a.md").write_text(f"## PRIV-01 — A\n\n### {title}\n", encoding="utf-8")
+    with pytest.raises(PolicyIndexError, match="is not read as a rule"):
+        retrieve(settings)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "**PRIV-02 — B**",
+        "**PRIV-02**",
+        "__PRIV-02 — B__",
+        "**PRIV-02** - b",
+        "**PRIV-02**: b",
+        "**PRIV-02:** b",
+        "PRIV-02 — B\n-----------",
+        "PRIV-02 — B\n===========",
+    ],
+)
+@pytest.mark.parametrize("text", ["## PRIV-01 — A\n\n{}\n\nText.\n", "{}\n\n## PRIV-01 — A\n"])
+def test_a_rule_that_is_no_heading_stops_the_start(corpus: Path, text: str, line: str) -> None:
+    """Below a rule it would vanish into that rule's text, above the first one it would be gone."""
+    with pytest.raises(PolicyIndexError, match=r"PRIV-02.* in .*a.md looks like a rule"):
+        validate_policy_index(_own(corpus, a=text.format(line)))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "**SEC-01** - a predefined rule that says more.",
+        "**PRIV-01**: see above.",
+        "**ISO-27001** asks for the same.",
+        "ISO-27001 - the standard behind it.",
+        "- **ISO-27001**: the standard behind it.",
+        "This follows **ISO-27001**.",
+        "**Note**: no exceptions.",
+        "Some text\n---",
+    ],
+)
+def test_text_that_names_a_rule_stays_text(corpus: Path, line: str) -> None:
+    settings = _own(corpus, a=f"## PRIV-01 — A\n\n{line}\n")
+    validate_policy_index(settings)
+    assert line in retrieve(settings)[-1].text
+
+
 def test_a_sub_heading_without_an_id_stays_part_of_its_rule(corpus: Path) -> None:
     settings = _own(corpus, a="## PRIV-01 — A\n\n### Examples\n\n# Notes\n\nText.\n")
     validate_policy_index(settings)

@@ -67,6 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An own rule whose title is not a `##` heading, such as a line `**PRIV-02 — Title**` or an underlined
+  one, stops the start instead of vanishing into the rule above it. An id in bold in a heading, as in
+  `## **PRIV-02** — Title`, is read.
 - Every investigation failed in a copy installed from a wheel, because `claude-agent-sdk` 0.1 does not
   work with `mcp` 2 and allows it. The package now asks for `mcp` below 2.
 - Reviews on more than one event loop in a process no longer share the connections to the model API, which
