@@ -12,7 +12,6 @@ from gate.config import Settings
     ("name", "value"),
     [
         ("GATE_RISK_THRESHOLD", "-1"),
-        ("GATE_RISK_THRESHOLD", "75"),  # not below the high bound
         ("GATE_RISK_HIGH_BOUND", "101"),
         ("GATE_MAX_CYCLES", "-1"),
         ("GATE_SPECIALIST_TIMEOUT_S", "0"),
@@ -45,3 +44,8 @@ def test_the_limits_of_a_range_are_accepted(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("GATE_SEMGREP_MAX_RUNS", "0")
     monkeypatch.setenv("GATE_RISK_HIGH_BOUND", "100")
     assert Settings(_env_file=None).gate_risk_high_bound == 100
+
+
+def test_the_threshold_can_be_raised_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GATE_RISK_THRESHOLD", "90")  # over the high bound, and both only label
+    assert Settings(_env_file=None).gate_risk_threshold == 90

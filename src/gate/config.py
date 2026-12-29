@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, ValidationInfo, field_validator
+from pydantic import Field, StringConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Reasoning effort, a closed set the API accepts. Each model tier carries its own, paired with
@@ -109,15 +109,6 @@ class Settings(_Secrets):
     gate_semgrep_max_results: _AtLeast1 = 50
     gate_semgrep_max_runs: _AtLeast0 = 2  # re-running an unchanged tree is pure waste
     gate_semgrep_rules_dir: Path | None = None  # overrides the asset-resolved default
-
-    @field_validator("gate_risk_high_bound")
-    @classmethod
-    def _above_the_threshold(cls, value: int, info: ValidationInfo) -> int:
-        # On the field, not the model: the error quotes its input, which would be every setting,
-        # the key included.
-        if value <= info.data.get("gate_risk_threshold", -1):
-            raise ValueError("must be above GATE_RISK_THRESHOLD")
-        return value
 
     @property
     def traces(self) -> bool:

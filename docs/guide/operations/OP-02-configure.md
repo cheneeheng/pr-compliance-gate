@@ -97,8 +97,8 @@ code.
 
 | Var | Default | Valid range | Effect |
 |---|---|---|---|
-| `GATE_RISK_THRESHOLD` | `40` | 0–100, below the high bound | Scores **below** this are labelled `low`, others `medium` or `high`. It is a label only: every rule is checked at any score, and no score approves a review. |
-| `GATE_RISK_HIGH_BOUND` | `75` | above the threshold, ≤ 100 | The `medium`/`high` boundary. Scores at or above it are labelled `high`. |
+| `GATE_RISK_THRESHOLD` | `40` | 0–100 | Scores **below** this are labelled `low`, others `medium` or `high`. It is a label only: every rule is checked at any score, and no score approves a review. |
+| `GATE_RISK_HIGH_BOUND` | `75` | 0–100 | The `medium`/`high` boundary. Scores at or above it are labelled `high`. |
 
 The level is derived in application code from the score, so moving these limits never means
 re-prompting a model.
