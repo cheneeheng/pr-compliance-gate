@@ -1,7 +1,7 @@
 """investigate node — runs the autonomous investigator sub-agent behind the cost gate.
 
 Delegates the tool loop to the Agent SDK harness in ``agents.investigator``. This is the sole
-place ``loop_count`` is incremented (an ITER_02 invariant preserved here).
+place ``loop_count`` is incremented, so a resumed checkpoint cannot count twice.
 """
 
 from __future__ import annotations

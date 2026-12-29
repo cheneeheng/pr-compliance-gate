@@ -1,7 +1,7 @@
 """The investigator's semgrep tool: real static analysis inside the existing agent loop.
 
-The ITER_03 toolset was read-only exploration — ``read_file``, ``grep_repo``, ``list_dir`` — and
-its findings were only as good as what grep surfaced, which for a *security and licensing* gate is
+The other three tools are read-only exploration — ``read_file``, ``grep_repo``, ``list_dir`` — and
+their findings are only as good as what grep surfaced, which for a *security and licensing* gate is
 thin. Semgrep is added as a **tool inside the loop** rather than a new graph node, which
 reinforces rather than dilutes the architectural claim that LangGraph sees one node and the Agent
 SDK owns the inner loop.

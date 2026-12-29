@@ -89,7 +89,7 @@ class _Tracker:
 
     def budget_exhausted(self) -> bool:
         """True once the cap is spent. Checked *before* incrementing, so a refused call is not
-        counted and ``tool_calls`` can never exceed ``max_tool_calls`` (ITER_03 §04 budget)."""
+        counted and ``tool_calls`` can never exceed ``max_tool_calls``."""
         return self.tool_calls >= self.max_tool_calls
 
 
@@ -313,7 +313,7 @@ def _open_questions(state: ReviewState) -> list[str]:
         for f in state.specialist_findings
         if f.needs_more_context and f.description
     ]
-    # A human 'request_info' note is a first-class investigation lead (ITER_04 §06).
+    # A human 'request_info' note is a first-class investigation lead.
     decision = state.human_decision
     if decision and decision.action == DecisionAction.request_info and decision.note:
         questions.append(decision.note)
