@@ -147,6 +147,20 @@ async def test_a_scan_with_a_gap_keeps_its_matches_and_says_so(
     assert tracker.scan_problem == "changed files not scanned in full: a.py"
 
 
+async def test_a_scan_that_breaks_off_never_counts_as_a_complete_one(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def _boom(*_args: Any) -> Any:
+        raise ValueError("unforeseen")
+
+    tracker = _tracker()
+    monkeypatch.setattr(investigator_mod, "run_semgrep", _boom)
+    with pytest.raises(ValueError):
+        await _tool(workspace, tracker)({"path": "."})
+
+    assert (tracker.semgrep_runs, tracker.scan_problem) == (1, "the scan broke off")
+
+
 async def test_every_changed_file_that_is_there_goes_to_the_scanner(
     workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

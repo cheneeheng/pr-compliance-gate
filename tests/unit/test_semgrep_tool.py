@@ -216,6 +216,7 @@ async def test_changed_files_are_named_to_the_scanner_and_a_gap_in_one_is_report
     [
         (FileNotFoundError(), "semgrep is not installed"),
         (NotImplementedError(), "semgrep cannot be started here"),
+        (OSError(7, "Argument list too long"), "cannot run: [Errno 7] Argument list too long"),
     ],
 )
 async def test_a_scanner_that_cannot_start_degrades_with_a_reason(
@@ -227,6 +228,13 @@ async def test_a_scanner_that_cannot_start_degrades_with_a_reason(
 ) -> None:
     _stub(monkeypatch, error)
     assert await run_semgrep(workspace, workspace, settings) == ([], expected)
+
+
+async def test_a_changed_file_that_is_gone_again_is_a_failed_scan(
+    workspace: Path, settings: Settings
+) -> None:
+    findings, reason = await run_semgrep(workspace, workspace, settings, [workspace / "gone.py"])
+    assert findings == [] and reason is not None and "gone.py" in reason
 
 
 async def test_a_timeout_kills_the_process_and_names_the_budget(

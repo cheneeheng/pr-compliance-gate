@@ -285,6 +285,8 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             # falling back to read_file.
             scanned = tracker.semgrep_runs > 0 and not tracker.scan_problem
             tracker.semgrep_runs += 1
+            if not scanned:  # stands if an error breaks the scan off below
+                tracker.scan_problem = "the scan broke off"
             changed = [file for name in tracker.files_changed if (file := _resolve(name))]
             findings, reason = await run_semgrep(
                 path, root, settings, [file for file in changed if file.is_file()]

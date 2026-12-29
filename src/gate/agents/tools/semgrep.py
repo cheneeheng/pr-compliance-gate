@@ -107,7 +107,10 @@ async def run_semgrep(
     if not config.is_dir():
         return [], f"no ruleset at {config}"
 
-    sizes = {path: path.stat().st_size for path in changed}
+    try:
+        sizes = {path: path.stat().st_size for path in changed}
+    except OSError as exc:
+        return [], f"cannot read a changed file: {exc}"
     named = [path for path, size in sizes.items() if size <= _MAX_CHANGED_FILE_BYTES]
     huge = [path for path in sizes if path not in named]
 
@@ -147,6 +150,8 @@ async def run_semgrep(
         return [], "semgrep is not installed"
     except NotImplementedError:
         return [], "semgrep cannot be started here"
+    except OSError as exc:  # such as a command line that is too long
+        return [], f"cannot run: {exc}"
 
     try:
         stdout, stderr = await asyncio.wait_for(
