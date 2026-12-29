@@ -44,7 +44,8 @@ grep 003_auth_change gate.log
 - A `graph_run_error` line: the background run raised and will not resume. **Nothing retries it.**
 - No error and no `verdict`: the run is genuinely still in flight — model calls plus an
   investigation can take a while.
-- The server was restarted since the review started: the background run died with the process.
+- The server was restarted since the review started: the background run died with the process, and the
+  page of the review shows `failed` with that cause.
 
 **Remediation:** there is no resume-a-crashed-run control. Start the review again from the UI; the
 old thread stays in the list as a dead entry until the process restarts. If the underlying cause
