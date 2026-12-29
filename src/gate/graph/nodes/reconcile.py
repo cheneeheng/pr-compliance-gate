@@ -45,7 +45,7 @@ def _has_disagreement(findings: list[Finding]) -> tuple[bool, str]:
     escalated every set containing a block, so that reading is unreachable — the rule would be
     dead code and ``EscalationReason.disagreement`` unusable. Ordering it after rule 2 "by
     design" only makes sense if it catches what survives rule 2, so the divide checked here is
-    any severity split between specialists on one policy (see DECISION_LOG entry 8).
+    any severity split between specialists on one policy.
     """
     for policy_id in dict.fromkeys(f.policy_id for f in findings):
         if contested([f for f in findings if f.policy_id == policy_id]):

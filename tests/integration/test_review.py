@@ -15,6 +15,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from gate.agents.investigator import run_investigation
 from gate.api.app import create_app
 from gate.config import get_settings
 from gate.graph.nodes import classify as classify_mod
@@ -237,6 +238,25 @@ def test_a_review_that_waits_for_a_person_is_never_returned_as_clean(
 
     results[0] = RuleResult(policy_id="SEC-01", result=RuleOutcome.broken, reason="r")
     assert review_pull_request(pull_request.url) == results
+
+
+def test_the_cause_of_a_failed_investigation_reaches_the_caller_without_a_secret(
+    pipeline: Any, pull_request: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-canary")
+    pipeline.findings = lambda specialty, _round: (
+        [pipeline.finding(needs_more_context=True)] if specialty == "security" else []
+    )
+
+    async def _query(**_options: Any) -> Any:
+        raise RuntimeError("Illegal header value b'sk-canary'")
+        yield
+
+    monkeypatch.setattr("gate.agents.investigator.query", _query)
+    monkeypatch.setattr("gate.graph.nodes.investigate.run_investigation", run_investigation)
+    reasons = {r.reason for r in review_pull_request(pull_request.url)}
+    assert len(reasons) == 1
+    assert "investigation failed (Illegal header value b'[secret]')" in reasons.pop()
 
 
 # ---- a pull request cannot change its own review -------------------------------------------------

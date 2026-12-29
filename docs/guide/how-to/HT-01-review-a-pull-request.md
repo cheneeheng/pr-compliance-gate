@@ -121,6 +121,7 @@ things:
 |---|---|
 | One or more hits | Semgrep ran and matched. Each hit is a concrete file and line you can check. |
 | `no static findings` | Semgrep ran and matched nothing. |
+| `no scan ran: …` | Each scan failed, for the reason that follows. It says nothing about the code. |
 | `—` | Semgrep never ran on this review. It says nothing about the code. |
 
 A summary beginning `investigation inconclusive:` means the sub-agent hit a budget ceiling or

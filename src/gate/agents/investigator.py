@@ -36,13 +36,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from gate.agents.tools.semgrep import render as render_semgrep
 from gate.agents.tools.semgrep import run_semgrep
-from gate.config import Settings
+from gate.config import Settings, without_secrets
 from gate.graph.state import (
     DecisionAction,
     InvestigationReport,
     ReviewState,
     Severity,
     StaticFinding,
+    in_a_few_words,
 )
 from gate.llm.models import effort_for, estimate_cost, investigator_model, structured_call
 from gate.llm.prompts import investigator_system, untrusted
@@ -80,6 +81,7 @@ class _Tracker:
     tool_calls: int = 0
     files_examined: list[str] = field(default_factory=list)
     semgrep_runs: int = 0
+    scan_problem: str = ""  # as in the report
     static_findings: list[StaticFinding] = field(default_factory=list)
     # The investigation span's context, captured before the loop starts. Tool closures run inside
     # the SDK's own tasks, which ambient OTel context does not follow, so it is passed explicitly.
@@ -87,7 +89,7 @@ class _Tracker:
 
     def budget_exhausted(self) -> bool:
         """True once the cap is spent. Checked *before* incrementing, so a refused call is not
-        counted and ``tool_calls`` can never exceed ``max_tool_calls`` (ITER_03 §04 budget)."""
+        counted and ``tool_calls`` can never exceed ``max_tool_calls``."""
         return self.tool_calls >= self.max_tool_calls
 
 
@@ -273,8 +275,10 @@ def _build_tools(root: Path, tracker: _Tracker, settings: Settings) -> list[SdkM
             # A failed run still counts. Otherwise a broken scanner is free to retry, and the
             # agent — told the tool is available — burns its turn budget on it instead of
             # falling back to read_file.
+            scanned = tracker.semgrep_runs > 0 and not tracker.scan_problem
             tracker.semgrep_runs += 1
             findings, reason = await run_semgrep(path, root, settings)
+            tracker.scan_problem = "" if scanned else in_a_few_words(reason or "")
             # Rule-hit count on the span; the span's own timing supplies the duration.
             span.set_attribute("gate.semgrep.rule_hits", len(findings))
             if reason is not None:
@@ -309,7 +313,7 @@ def _open_questions(state: ReviewState) -> list[str]:
         for f in state.specialist_findings
         if f.needs_more_context and f.description
     ]
-    # A human 'request_info' note is a first-class investigation lead (ITER_04 §06).
+    # A human 'request_info' note is a first-class investigation lead.
     decision = state.human_decision
     if decision and decision.action == DecisionAction.request_info and decision.note:
         questions.append(decision.note)
@@ -497,15 +501,17 @@ async def _run_investigation(
                 if type(message).__name__ == "ResultMessage":
                     cost = _extract_cost(message, settings)
     except Exception as exc:  # noqa: BLE001 — failure must land on a human, not the graph
-        log.info("investigation_error", pr_id=state.pr_id, error=str(exc))
+        cause = without_secrets(str(exc), settings)
+        log.info("investigation_error", pr_id=state.pr_id, error=cause)
         return InvestigationReport(
             failed=True,
-            summary=f"investigation inconclusive: {exc}",
+            summary=f"investigation inconclusive: {cause}",
             files_examined=tracker.files_examined,
             tool_calls_count=tracker.tool_calls,
             cost_estimate_usd=cost,
             static_analysis=tracker.static_findings,
             semgrep_runs=tracker.semgrep_runs,
+            scan_problem=tracker.scan_problem,
         )
 
     # Final structured-output turn: the loop gathered evidence; this distils it into the report.
@@ -513,16 +519,18 @@ async def _run_investigation(
     try:
         answer = await _summarize(questions, transcript, tracker.files_examined, settings)
     except Exception as exc:  # noqa: BLE001 — the synthesis turn must not raise into the graph
-        log.info("investigation_summarize_error", pr_id=state.pr_id, error=str(exc))
+        cause = without_secrets(str(exc), settings)
+        log.info("investigation_summarize_error", pr_id=state.pr_id, error=cause)
         return InvestigationReport(
             failed=True,
-            summary=transcript or f"investigation inconclusive: {exc}",
+            summary=transcript or f"investigation inconclusive: {cause}",
             findings=[transcript] if transcript else [],
             files_examined=tracker.files_examined,
             tool_calls_count=tracker.tool_calls,
             cost_estimate_usd=cost,
             static_analysis=tracker.static_findings,
             semgrep_runs=tracker.semgrep_runs,
+            scan_problem=tracker.scan_problem,
         )
 
     summary = answer.summary or "investigation inconclusive: no answer produced"
@@ -539,4 +547,5 @@ async def _run_investigation(
         cost_estimate_usd=cost,
         static_analysis=tracker.static_findings,
         semgrep_runs=tracker.semgrep_runs,
+        scan_problem=tracker.scan_problem,
     )

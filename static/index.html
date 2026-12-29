@@ -248,10 +248,10 @@
     // The empty state keys off semgrep_runs, not off the list. `static_analysis` defaults to [],
     // so an empty list alone cannot tell "ran and found nothing" from "never ran" — and that is
     // exactly the distinction a reviewer needs: one means the change is clean, the other means
-    // the evidence is missing. A failed run counts, so it lands in the "no findings" case and
-    // the reason reaches the reviewer through the investigation summary.
+    // the evidence is missing. A failed run counts in semgrep_runs, and scan_problem says why.
     function staticAnalysisHtml(inv) {
       if (!inv.semgrep_runs) return `<span class="muted">—</span>`;
+      if (inv.scan_problem) return `<span class="muted">no scan ran: ${esc(inv.scan_problem)}</span>`;
       const rows = inv.static_analysis || [];
       if (!rows.length) return `<span class="muted">no static findings</span>`;
       const byPath = {};

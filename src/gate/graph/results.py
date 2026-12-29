@@ -40,6 +40,10 @@ def _judge(state: ReviewState, policy_id: str) -> RuleResult:
     else:
         silence = "the specialist that checked it raised no concern"
         result, reason = RuleOutcome.passed, said.get(Severity.info, silence)
+    if state.investigation is not None and state.investigation.missing_scan:
+        # On every rule, because both specialists check all of them again after an investigation. It
+        # changes no result: the scanner is optional.
+        reason += f" (no static scan ran: {state.investigation.missing_scan})"
     return RuleResult(policy_id=policy_id, result=result, reason=reason)
 
 
@@ -60,7 +64,10 @@ def _doubt(state: ReviewState, policy_id: str, findings: list[Finding]) -> str:
             if hit.severity == Severity.block and (named == policy_id or named not in held):
                 return f"the static scan found a blocking match at {hit.place}"
         if state.investigation.failed:
-            return "an earlier investigation failed, and what it left open may be about this rule"
+            cause = state.investigation.cause_of_failure
+            why = f" ({cause})" if cause else ""
+            left = "what it left open may be about this rule"
+            return f"an earlier investigation failed{why}, and {left}"
     questions = [f.description for f in findings if f.needs_more_context]
     if questions:
         return f"open question: {'; '.join(questions)}"

@@ -116,6 +116,14 @@ class Settings(_Secrets):
         return self.gate_otel_enabled and bool(self.otel_exporter_otlp_endpoint)
 
 
+def without_secrets(text: str, settings: Settings) -> str:
+    """``text`` without the key and the token. An error of an HTTP client can quote the header that
+    carried them, and the output of a CI job can be public."""
+    for secret in filter(None, (settings.anthropic_api_key, settings.gate_github_token)):
+        text = text.replace(secret, "[secret]")
+    return text
+
+
 def settings_without_dotenv() -> Settings:
     """The settings of a review without the page: only the key and the token may come from ``.env``.
 

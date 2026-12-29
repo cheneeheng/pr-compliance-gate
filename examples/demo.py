@@ -169,7 +169,9 @@ def _narrate(beat: Beat, title: str, v: dict[str, Any]) -> None:
         # `semgrep_runs`, not the list, is what separates "ran and found nothing" from "never
         # ran" — the same distinction the UI's static-analysis panel keys off.
         hits = _field(inv, "static_analysis") or []
-        if runs and not hits:
+        if problem := _field(inv, "scan_problem"):
+            print(f"  semgrep    : no scan ran: {problem}")
+        elif runs and not hits:
             print("  semgrep    : ran, no static findings")
         for hit in hits:
             print(

@@ -178,15 +178,22 @@ async def test_a_clean_scan_returns_no_findings(
 # ---- degradation paths --------------------------------------------------------------------------
 
 
-async def test_a_missing_binary_degrades_instead_of_raising(
-    workspace: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (FileNotFoundError(), "semgrep is not installed"),
+        (NotImplementedError(), "semgrep cannot be started here"),
+    ],
+)
+async def test_a_scanner_that_cannot_start_degrades_with_a_reason(
+    workspace: Path,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    expected: str,
 ) -> None:
-    """semgrep is an optional extra, so "not installed" is an ordinary state, not a crash."""
-    _stub(monkeypatch, FileNotFoundError("semgrep"))
-
-    findings, reason = await run_semgrep(workspace, workspace, settings)
-
-    assert findings == [] and reason is not None and "binary not available" in reason
+    _stub(monkeypatch, error)
+    assert await run_semgrep(workspace, workspace, settings) == ([], expected)
 
 
 async def test_a_timeout_kills_the_process_and_names_the_budget(

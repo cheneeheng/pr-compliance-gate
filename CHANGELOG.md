@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- When an investigation failed, the reason of each undecided rule names the cause.
+- After an investigation without a static scan, the reason of each rule says that none ran and why, such as
+  a missing scanner or a timeout. The page no longer shows "no static findings" for a scan that failed.
 - **Breaking: every rule is checked on every pull request**, whatever the risk score and the kind of
   change. Before, a score below `GATE_RISK_THRESHOLD` approved with no rule checked, and a documentation
   change had no rules. A low-risk pull request now makes at least four model calls instead of two,

@@ -90,7 +90,8 @@ Use the installed command, or `uvx`. The line is the same in PowerShell:
 uvx --from "pr-compliance-gate[semgrep] @ git+https://github.com/cheneeheng/pr-compliance-gate" pr-compliance-gate URL
 ```
 
-`[semgrep]` adds the scanner of the investigation. Without it a review still ends, and no scan runs. To
+`[semgrep]` adds the scanner of the investigation. Without it a review still ends and no scan runs, which
+the reason of each rule says after an investigation. To
 install the command for good, use `uv tool install --with-executables-from semgrep` with the same quoted
 text, because the gate looks for `semgrep` on the path.
 

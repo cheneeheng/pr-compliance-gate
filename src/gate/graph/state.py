@@ -197,6 +197,12 @@ class StaticFinding(BaseModel):
         return f"{self.path}:{self.line}" if self.line else self.path
 
 
+def in_a_few_words(text: str) -> str:
+    """One short line without control characters, for a cause that a tool or an exception wrote."""
+    line = " ".join("".join(c if c.isprintable() else " " for c in text).split())
+    return f"{line[:150]}…" if len(line) > 150 else line
+
+
 class InvestigationReport(BaseModel):
     """Output of the autonomous investigator sub-agent."""
 
@@ -212,8 +218,23 @@ class InvestigationReport(BaseModel):
     # Distinguishes "ran and found nothing" from "never ran" — `static_analysis` defaulting to
     # `[]` cannot, and that distinction is exactly what a reviewer needs.
     semgrep_runs: int = 0
+    # Why no scan ended well, when none did. A failed one counts in `semgrep_runs` too.
+    scan_problem: str = ""
     # This investigation or an earlier one broke off or gave no answer, so its questions stay open.
     failed: bool = False
+
+    @property
+    def cause_of_failure(self) -> str:
+        """Why it failed, in a few words, or an empty string when the summary does not say."""
+        prefix = "investigation inconclusive: "
+        if not self.summary.startswith(prefix):
+            return ""  # written by a model, as in a later round that did answer
+        return in_a_few_words(self.summary.removeprefix(prefix))
+
+    @property
+    def missing_scan(self) -> str:
+        """Why nothing was scanned, or an empty string when a scan ended well."""
+        return self.scan_problem or ("" if self.semgrep_runs else "the investigation ran none")
 
 
 class EscalationRecord(BaseModel):

@@ -5,6 +5,9 @@ from __future__ import annotations
 import signal
 import sys
 import tempfile
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import entry_points
 from io import TextIOWrapper
 from pathlib import Path
@@ -13,7 +16,7 @@ from typing import Any
 import pytest
 
 from gate.cli import main
-from gate.config import get_settings
+from gate.config import get_settings, settings_without_dotenv
 from gate.graph.state import Severity
 
 PREDEFINED = ["SEC-01", "SEC-02", "SEC-03", "LIC-01", "LIC-02", "DATA-01", "DATA-03"]
@@ -91,7 +94,7 @@ def test_an_undecided_rule_ends_with_1(
         [pipeline.finding(needs_more_context=True)] if s == "security" else []
     )
     assert main([pull_request.url]) == 1
-    assert "SEC-01   undecided  open question: d\n" in capsys.readouterr().out
+    assert "SEC-01   undecided  open question: d (no static scan ran" in capsys.readouterr().out
 
 
 # ---- F11 A3 --------------------------------------------------------------------------------------
@@ -238,21 +241,49 @@ def test_an_error_stream_that_cannot_be_written_still_ends_with_2(
     assert main(["https://github.com/acme"]) == 2
 
 
-@pytest.mark.parametrize("address", ["http://traces.invalid/v1/traces", None])
+@pytest.fixture
+def trace_server() -> Iterator[tuple[str, list[str]]]:
+    """A local server for traces: its address, and the paths that were posted to."""
+    posted: list[str] = []
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            posted.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_args: object) -> None:
+            return None
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", posted
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("named", [True, False])
 def test_traces_are_sent_only_to_an_address_in_the_environment(
-    pipeline: Any, pull_request: Any, monkeypatch: pytest.MonkeyPatch, address: str | None
+    pipeline: Any,
+    pull_request: Any,
+    trace_server: tuple[str, list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    named: bool,
 ) -> None:
     """They hold the diff, and the default address can be any program on this machine."""
-    sent: list[str] = []
-
-    def _post(_self: object, url: str, **_kwargs: object) -> None:
-        sent.append(url)
-        raise RuntimeError("nobody answers")
-
-    monkeypatch.setattr("requests.Session.post", _post)
+    address, posted = trace_server
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
     monkeypatch.setenv("GATE_OTEL_ENABLED", "true")
     monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
-    if address:
-        monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", address)
+    if named:
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", f"{address}/named")
+    else:
+        default = settings_without_dotenv().model_copy(
+            update={"otel_exporter_otlp_endpoint": f"{address}/default"}
+        )
+        monkeypatch.setattr("gate.config.settings_without_dotenv", lambda: default)
     assert main([pull_request.url]) == 0
-    assert set(sent) == ({address} if address else set())
+    assert set(posted) == ({"/named"} if named else set())

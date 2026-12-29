@@ -76,7 +76,7 @@ dependencies = [
 # Pinned to an exact patch: rule behaviour changes between minors, and an unpinned scanner makes
 # the demo non-reproducible and every eval assertion flaky. Kept as an extra rather than a core
 # dependency because it is a large install and the harness already degrades cleanly without it
-# (`semgrep unavailable: semgrep binary not available`) — so `uv sync` stays light and CI legs on
+# (`semgrep unavailable: semgrep is not installed`) — so `uv sync` stays light and CI legs on
 # interpreters semgrep has not caught up with still run the full unit suite, where every semgrep
 # path is stubbed.
 semgrep = ["semgrep==1.172.0"]
