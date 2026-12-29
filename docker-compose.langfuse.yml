@@ -1,9 +1,8 @@
 # Dev-time observability sidecar, not application deployment.
 #
 # The gate itself still runs with `uv run uvicorn gate.api.app:app`; this file starts a trace
-# backend the developer already has locally. The app must also run with all of this down —
-# `GATE_OTEL_ENABLED=false` installs a no-op provider, because a portfolio reviewer cloning the
-# repo should not need Docker to see the gate work.
+# backend the developer already has locally. The app runs without it, and sends nothing here until
+# `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 #
 # Derived from the official stack at https://github.com/langfuse/langfuse/blob/v3.225.2/docker-compose.yml,
 # trimmed to what this demo uses and pinned to exact tags. Note that `3.225.2` is the newest v3
@@ -12,7 +11,7 @@
 # three.** Ingestion is asynchronous: `langfuse-web` writes the event body to S3-compatible blob
 # storage and queues it in Redis, and `langfuse-worker` is what lands it in ClickHouse. An earlier
 # revision of this file ran web + postgres + clickhouse only, which has no path from an OTLP POST
-# to a stored trace — that is the likely reason `docs/tracing-design.md` §7.3 was never closed.
+# to a stored trace.
 #
 # Dropped from upstream and why: batch export, Azure Blob, OCI object storage, SMTP and Redis TLS
 # are all off by default in the image; the worker's 3030 port and the Postgres, Redis and MinIO
@@ -23,10 +22,10 @@
 # verifying tracing is `docker compose up -d` and nothing else — no signup, and the public/secret
 # keys are fixed and can be baked into `.env`. See `docs/guide/operations/OP-01-install.md`.
 #
-# TODO(langfuse-v4): move to Langfuse v4 once ingestion is verified green on v3. v4 makes the
-# OpenTelemetry path the *primary* ingestion API, which is exactly what this repo emits, so it is
-# the better long-term target; it is deferred, not rejected. The cost, the blocker (ClickHouse
-# 25.12) and the trigger are in `docs/tracing-design.md` §9 — read that before touching the pins.
+# TODO(langfuse-v4): v4 makes the OpenTelemetry path the *primary* ingestion API, which is what this
+# repo emits. It needs ClickHouse 25.12 or newer (24.8 here) and the extra header
+# `x-langfuse-ingestion-version=4` in `OTEL_EXPORTER_OTLP_HEADERS`, and no change to the app. The data
+# here is throwaway, so delete the volumes instead of migrating them.
 
 x-langfuse-env: &langfuse-env
   DATABASE_URL: postgresql://langfuse:langfuse@postgres:5432/langfuse

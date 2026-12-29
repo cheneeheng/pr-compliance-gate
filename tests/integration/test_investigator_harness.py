@@ -1,4 +1,4 @@
-"""The investigator harness with the SDK loop stubbed (ITER_03 §04).
+"""The investigator harness with the SDK loop stubbed.
 
 LangGraph sees one node with one exit, so the contract tested here is: the harness owns the
 metrics, and *nothing* it does raises into the graph — an SDK failure comes back as an

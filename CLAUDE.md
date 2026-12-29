@@ -4,12 +4,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An agentic pipeline that reviews pull requests against organizational policy (security,
-licensing, data-handling) before merge. It is a **portfolio artifact** demonstrating
-production-grade agent orchestration — cost gating, failure modes, human-in-the-loop,
-observability — not a hosted product. Intake is from live GitHub (by PR URL, over GitHub's
-REST interface) *or* local fixtures; it is single-user with no auth and the GitHub token is
+A library and tool that checks whether a pull request follows the rules defined for compliance reasons:
+seven predefined ones on security, licensing and data handling, and the user's own. It has three ways to
+ask: a command, a Python function and a local web page. Intake is from live GitHub (by PR URL, over
+GitHub's REST interface) *or* local fixtures; it is single-user with no auth and the GitHub token is
 read-only, and optional for a public PR.
+
+**Before you change direction, read the vision and the strategy**,
+`.agents_workspace/product/VISION.yaml` and `.agents_workspace/product/STRATEGY.yaml`. That folder is the
+maintainer's planning workspace, a separate checkout that is not part of this repository. Without it, hold
+a change up against the four principles of the vision. When two conflict, the earlier one wins:
+
+1. Read, never write: the gate changes nothing on GitHub and runs no code that a pull request brings.
+2. Check every rule or say so: a rule that was skipped or saw part of the change is `undecided`.
+3. Rules are the user's text: adding one takes no code and no edit inside the package.
+4. Stay a simple tool: leave out, or leave optional, whatever a check does not need.
 
 ## Commands
 
@@ -18,7 +27,7 @@ uv sync --extra dev                       # install (plain `uv sync` skips the d
 uv run pre-commit install                 # once per clone: ruff check --fix + format on commit
 uv sync --extra semgrep                   # optional: the investigator's static-analysis tool
 cp .env.example .env                      # then set ANTHROPIC_API_KEY (+ GATE_GITHUB_TOKEN for private PRs)
-docker compose -f docker-compose.langfuse.yml up -d   # optional: trace backend
+docker compose -f docker-compose.langfuse.yml up -d   # optional: trace backend, needs its address in .env
 uv run uvicorn gate.api.app:app           # serve API + UI at http://127.0.0.1:8000
 uv run pr-compliance-gate URL [--rules FOLDER]        # one review without the page: PAID, exit 0/1/2
 # NOTE: no --reload. On Windows it selects a SelectorEventLoop, which cannot spawn a
@@ -83,8 +92,8 @@ request never loaded.
   `_OwnConnections` in `llm/models.py` is there because `ChatAnthropic` caches its HTTP client.
 - A child process is started with `start_new_session=True` and ended with `gate.runtime.stop`, which also
   ends its helpers.
-- The command traces only when `OTEL_EXPORTER_OTLP_ENDPOINT` is in the environment. The function never
-  installs a tracer.
+- The page and the command trace only when `OTEL_EXPORTER_OTLP_ENDPOINT` holds an address, because the
+  spans hold the diff. The command reads it from the environment only. The function never installs a tracer.
 - Text that a pull request can influence is printed only through `_plain`, and nothing but results goes
   to stdout. The exit code 1 means a result, so nothing may raise out of `cli.main`.
   One stop often sends two signals, so the first ends the review and the next must not stop the clean-up.
@@ -123,8 +132,8 @@ intake -> retrieve_policy (every rule, each `undecided`)
   embedding model. `validate_policy_index()` runs in the lifespan and fails the *process* on a missing
   file, a file without a rule, a heading without a parseable `policy_id`, or an id used twice. A `LIC-` id goes to the license specialist and **every** other
   id to the security specialist (`specialists.py`), so no rule can be left without a reviewer.
-- **Tracing** (`telemetry/tracing.py`): OTel spans exported over OTLP/HTTP to a self-hosted
-  Langfuse. Read that module's docstring before touching it — it documents three traps (the run
+- **Tracing** (`telemetry/tracing.py`): OTel spans exported over OTLP/HTTP, for example to a
+  self-hosted Langfuse. Read that module's docstring before touching it — it documents three traps (the run
   span must be a *root* linked to the request span because the run outlives the request; the
   parallel specialist fan-out needs an explicit `context=` because contextvars do not follow into
   LangGraph branches; the lifespan must drain background tasks *before* `provider.shutdown()`).
@@ -179,7 +188,7 @@ the inner tool loop.
 `agents/` means "owns its own control flow", not "does LLM work" — so it holds the investigator
 and nothing else. The specialists stay in `graph/nodes/` because a specialist is one stateless
 `structured_call` (no tools, no loop), structurally identical to `classify` and `risk_score`. The
-6-line `graph/nodes/investigate.py` is the seam that keeps every node uniformly "state in, partial
+small `graph/nodes/investigate.py` is the seam that keeps every node uniformly "state in, partial
 state out, no control flow of its own", and confines the `claude-agent-sdk` import — the one
 dependency whose surface moves — to a single module. Do not merge the harness into the node.
 
@@ -239,6 +248,8 @@ this survives process restarts.
 
 - **Config**: all knobs are env-driven via `pydantic-settings` (`config.py`, `GATE_*` prefix).
   The process-wide `get_settings()` is cached — tests must `get_settings.cache_clear()` (conftest does this).
+  A number gets a range there, so that a wrong one stops the start with its name. Validate a field, never the
+  model: pydantic quotes the input in its error, which would be every setting, the API key included.
 - **Paths**: never use CWD-relative paths for shipped assets. `paths.py` anchors them to
   `ASSET_ROOT`, resolved from `__file__` — the wheel's bundled copy (`gate/_bundled/`, populated by
   hatch `force-include`) when present, else the repo root. `data/`, `static/` and `rules/` are all

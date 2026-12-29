@@ -6,14 +6,15 @@ All configuration is environment-driven, read from `.env` in the working directo
 process environment. Settings are loaded **once per process** and cached — every change requires a
 restart.
 
-Unknown keys in `.env` are ignored, so a typo fails silently by falling back to the default.
+A value of the wrong type or outside the range given below stops the start with the name of the setting.
+Unknown keys in `.env` are ignored, so a typo in a name fails silently by falling back to the default.
 Check a setting actually took effect by observing behaviour, not by trusting the file.
 
 ## Secrets
 
 | Var | Default | Purpose |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | *(empty)* | Required for any real run. Unset means every model call fails. Never commit it. |
+| `ANTHROPIC_API_KEY` | *(empty)* | Required for any real run. Unset, the server starts with the warning `api_key_missing` and refuses to start a review. Stored reviews can still be read, approved and rejected. Never commit it. |
 
 ## Storage
 
@@ -24,7 +25,7 @@ Check a setting actually took effect by observing behaviour, not by trusting the
 | `GATE_POLICY_INDEX` | *(unset)* | Overrides the policy index location. The file lists the predefined rule files under `files`. Unset, it resolves to the bundled/repo copy of `data/policies/index.yaml` — never a working-directory-relative path. |
 | `GATE_EXTRA_POLICY_DIR` | *(unset)* | A folder with your own rule files, checked next to the predefined rules whatever the kind of change. See [HT-05](../how-to/HT-05-add-your-own-rules.md). |
 | `GATE_WORKSPACE_DIR` | `data/workspaces` | Clone cache for live pull requests, keyed by `head_sha`. Safe to delete; it is re-cloned on demand. |
-| `GATE_WORKSPACE_MAX_GB` | `5` | Cache budget. Least-recently-used workspaces are evicted at startup and after each clone. |
+| `GATE_WORKSPACE_MAX_GB` | `5` | Cache budget, 0 or more. Least-recently-used workspaces are evicted at startup and after each clone. |
 
 Writable paths are resolved relative to the process working directory, so start the server from
 the same directory every time or set absolute paths. Shipped assets (the policy corpus, the
@@ -35,30 +36,28 @@ directory.
 
 | Var | Default | Purpose |
 |---|---|---|
-| `GATE_OTEL_ENABLED` | `true` | Kill switch. `false` installs a no-op tracer: the app runs fully with no trace backend, and the UI omits the **View trace** link entirely rather than rendering a dead one. |
-| `GATE_OTEL_SERVICE_NAME` | `pr-compliance-gate` | `service.name` on every span. |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:3000/api/public/otel/v1/traces` | OTLP/HTTP target. **No `GATE_` prefix** — this is the OpenTelemetry SDK's own variable name, kept so anyone who has configured OTel before sets it without reading these docs. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | *(empty)* | OTLP/HTTP target. Empty means that nothing is traced and the page shows no **Open Langfuse** link. The gate posts to this address as it stands, so give the full path: `http://localhost:3000/api/public/otel/v1/traces` for the Langfuse stack of this repository. Traces hold the diff. **No `GATE_` prefix** — this is the OpenTelemetry SDK's own variable name, kept so anyone who has configured OTel before sets it without reading these docs. |
 | `OTEL_EXPORTER_OTLP_HEADERS` | *(empty)* | `key=value,key2=value2` — carries the Langfuse basic-auth header. Also unprefixed. |
-| `GATE_LANGFUSE_UI_BASE` | `http://localhost:3000` | Used *only* to build the UI's trace deep-link. |
+| `GATE_OTEL_ENABLED` | `true` | `false` turns tracing off although an address is set. |
+| `GATE_OTEL_SERVICE_NAME` | `pr-compliance-gate` | `service.name` on every span. |
+| `GATE_LANGFUSE_UI_BASE` | `http://localhost:3000` | Used *only* for the page's **Open Langfuse** link. |
 
-> Getting the two unprefixed names wrong is silent: the exporter falls back to `localhost:4318`,
-> which is usually right in local development and wrong everywhere else, so it shows up as traces
-> vanishing rather than as an error.
+> Getting the first name wrong is silent: tracing stays off, and nothing says so.
 
 ## Live GitHub intake
 
 | Var | Default | Purpose |
 |---|---|---|
 | `GATE_GITHUB_TOKEN` | *(empty)* | Read-only PAT: `contents:read` + `pull_requests:read`. No write scopes — the gate never comments, labels, or merges. Optional for public pull requests, where it only raises GitHub's rate limit (60 requests an hour without it). Used for the REST requests and the clone; never written to a URL, a command line, `.git/config`, a log, or a trace. |
-| `GATE_GH_MAX_FILES` | `300` | Above this, the review escalates with `pr_too_large` instead of reviewing part of the change. A compliance gate that silently misses files is worse than one that refuses. Raising it past 300 does not help: GitHub serves no diff over 300 files or 20,000 lines, and that escalates with `pr_too_large` too. |
+| `GATE_GH_MAX_FILES` | `300` | 1 or more. Above this, the review escalates with `pr_too_large` instead of reviewing part of the change. A compliance gate that silently misses files is worse than one that refuses. Raising it past 300 does not help: GitHub serves no diff over 300 files or 20,000 lines, and that escalates with `pr_too_large` too. |
 
 ## Static analysis
 
 | Var | Default | Purpose |
 |---|---|---|
-| `GATE_SEMGREP_TIMEOUT_S` | `60` | Per-scan wall clock. On expiry the tool reports `semgrep unavailable: timed out …`; the investigation continues. |
-| `GATE_SEMGREP_MAX_RESULTS` | `50` | Hits beyond this are dropped with an explicit "N further results omitted" line. Up to 20 more hits at level `block` are kept in the review, and one entry counts the rest. |
-| `GATE_SEMGREP_MAX_RUNS` | `2` | Scans per investigation. Semgrep is deterministic, so re-running an unchanged tree is pure waste. Each run also costs one investigator tool call. |
+| `GATE_SEMGREP_TIMEOUT_S` | `60` | 1 or more. Per-scan wall clock. On expiry the tool reports `semgrep unavailable: timed out …`; the investigation continues. |
+| `GATE_SEMGREP_MAX_RESULTS` | `50` | 1 or more. Hits beyond this are dropped with an explicit "N further results omitted" line. Up to 20 more hits at level `block` are kept in the review, and one entry counts the rest. |
+| `GATE_SEMGREP_MAX_RUNS` | `2` | Scans per investigation, 0 or more. Semgrep is deterministic, so re-running an unchanged tree is pure waste. Each run also costs one investigator tool call. |
 | `GATE_SEMGREP_RULES_DIR` | *(unset)* | Overrides the bundled `rules/` directory. `--config auto` is never used: it fetches rules over the network at run time, which breaks the sandbox and makes results non-reproducible. |
 
 ## Models
@@ -98,8 +97,8 @@ code.
 
 | Var | Default | Valid range | Effect |
 |---|---|---|---|
-| `GATE_RISK_THRESHOLD` | `40` | 0–100, below the high bound | Scores **below** this are labelled `low`, others `medium` or `high`. It is a label only: every rule is checked at any score, and no score approves a review. |
-| `GATE_RISK_HIGH_BOUND` | `75` | above the threshold, ≤ 100 | The `medium`/`high` boundary. Scores at or above it are labelled `high`. |
+| `GATE_RISK_THRESHOLD` | `40` | 0–100 | Scores **below** this are labelled `low`, others `medium` or `high`. It is a label only: every rule is checked at any score, and no score approves a review. |
+| `GATE_RISK_HIGH_BOUND` | `75` | 0–100 | The `medium`/`high` boundary. Scores at or above it are labelled `high`. |
 
 The level is derived in application code from the score, so moving these limits never means
 re-prompting a model.
@@ -108,13 +107,13 @@ re-prompting a model.
 
 | Var | Default | Effect |
 |---|---|---|
-| `GATE_MAX_CYCLES` | `2` | Total investigations per review. Automatic investigations and reviewer **Request more info** actions share this budget. When it is exhausted with open questions remaining, the review escalates with reason `max_cycles`. |
-| `GATE_SPECIALIST_TIMEOUT_S` | `450` | Wall-clock budget of each specialist and of each other model call the gate makes itself, retries included. The investigator's tool loop has its own budgets below. The default leaves time for the longest answer a model may write, thinking included. Most answers are far shorter. A specialist that reaches it escalates the review with reason `timeout`. In classification or risk score the review fails with the cause, and in the investigator's closing answer the investigation counts as failed. |
-| `GATE_MAX_DIFF_CHARS` | `20000` | Diff text is truncated to this length before being sent to a model. A review whose diff was cut always goes to a person, with reason `diff_truncated` and the names of the files. Raising it costs more tokens per call; lowering it sends more reviews to a person. |
+| `GATE_MAX_CYCLES` | `2` | Total investigations per review, 0 or more. Automatic investigations and reviewer **Request more info** actions share this budget. When it is exhausted with open questions remaining, the review escalates with reason `max_cycles`. |
+| `GATE_SPECIALIST_TIMEOUT_S` | `450` | Above 0. Wall-clock budget of each specialist and of each other model call the gate makes itself, retries included. The investigator's tool loop has its own budgets below. The default leaves time for the longest answer a model may write, thinking included. Most answers are far shorter. A specialist that reaches it escalates the review with reason `timeout`. In classification or risk score the review fails with the cause, and in the investigator's closing answer the investigation counts as failed. |
+| `GATE_MAX_DIFF_CHARS` | `20000` | 1 or more. Diff text is truncated to this length before being sent to a model. A review whose diff was cut always goes to a person, with reason `diff_truncated` and the names of the files. Raising it costs more tokens per call; lowering it sends more reviews to a person. |
 
 ## Investigator sub-agent budgets
 
-These are hard ceilings enforced by the harness, not requests to the model. Exhausting any of them
+These are hard ceilings enforced by the harness, not requests to the model. Each is 1 or more. Exhausting any of them
 returns an inconclusive report rather than raising an error.
 
 | Var | Default | Effect |

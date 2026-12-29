@@ -1,4 +1,4 @@
-"""Behavioral eval: each fixture classifies to its expected change_type (ITER_01 §06).
+"""Behavioral eval: each fixture classifies to its expected change_type.
 
 Marked ``llm`` — hits the real Anthropic API, excluded from the default run.
 """

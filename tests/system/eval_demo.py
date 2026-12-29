@@ -1,4 +1,4 @@
-"""Behavioral eval: the four demo beats, driven through the API (ITER_04 §06, ITER_04_v2 §06).
+"""Behavioral eval: the four demo beats, driven through the API.
 
 Marked ``llm`` — spins the real graph, hits the real Anthropic API, and needs a policy corpus
 that passes ``validate_policy_index``. Asserts each fixture's terminal ``verdict.outcome`` matches

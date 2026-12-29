@@ -8,6 +8,7 @@ Goal: complete one review end to end and see a verdict, in about five minutes.
 
 - The server is installed and running. If it is not, ask your operator, or follow
   [`operations/OP-01-install.md`](operations/OP-01-install.md) yourself.
+- `ANTHROPIC_API_KEY` is set. A sample needs it too, because each review calls paid models.
 - You can open <http://127.0.0.1:8000> in a browser.
 - The policy corpus is present and valid. There is no ingestion step — retrieval is a
   deterministic file lookup — and the server refuses to start if the corpus is broken, so if it
@@ -20,6 +21,8 @@ There is no login. Anyone who can reach the page can start and decide reviews.
 1. Open <http://127.0.0.1:8000>. You see the heading **PR Compliance Gate**, a dropdown of sample
    PRs, and a **Start review** button. If no reviews exist yet, the page reads
    "No reviews yet — start one above."
+
+   To check a pull request of your own instead, select **GitHub PR URL** and paste its address.
 
 2. Choose **Refactor session validation in auth middleware** from the dropdown. This is fixture
    `003_auth_change`, the one that exercises the whole pipeline.

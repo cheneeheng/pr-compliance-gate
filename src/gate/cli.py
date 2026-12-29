@@ -104,8 +104,7 @@ def _review(url: str, rules: str | None) -> int:
 
     # Not before the imports: Python can lose the exception there, and nothing is on disk yet.
     _interrupt_once()
-    # The spans hold the diff, so they go only to an address that was asked for. The page's default
-    # is a port on this machine, where any program can listen.
+    # Without an address no tracer is installed at all, so one that a wrapper has set up stays.
     if os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
         init_tracing(None, settings_without_dotenv())
     try:

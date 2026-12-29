@@ -1,7 +1,7 @@
-"""The runnable demo drives the same adapter seam the API does (ITER_04_v2 §04).
+"""The runnable demo drives the same adapter seam the API does.
 
 ``examples/`` sits outside the coverage source, so a regression here is invisible to
-``fail_under = 100`` — and one shipped: when ITER_03_v2 moved loading ahead of ``ainvoke``, the
+``fail_under = 100`` — and one shipped: when loading moved ahead of ``ainvoke``, the
 ``intake`` node stopped fetching anything, but the demo kept calling
 ``initial_state(pr_id, thread_id)`` and quietly reviewed an empty diff. These tests pin the
 seeding, which is the part a reader of the script would otherwise have to trust.

@@ -71,15 +71,13 @@ def init_tracing(app: Any, settings: Settings) -> None:
     """Install the tracer provider. Called once from the FastAPI lifespan, or with no ``app`` by the
     command, which serves no request.
 
-    ``GATE_OTEL_ENABLED=false`` installs a no-op provider instead: the app must run with the
-    Langfuse container down, because a portfolio reviewer cloning the repo should not need Docker
-    to see the gate work.
+    Without an address in ``OTEL_EXPORTER_OTLP_ENDPOINT``, or with ``GATE_OTEL_ENABLED=false``, it
+    installs a no-op provider instead: the gate must run without a trace backend.
 
-    No sampling (``ALWAYS_ON``). This is a demo with tens of runs; dropping traces to save volume
-    buys nothing and makes the demo non-reproducible.
+    No sampling (``ALWAYS_ON``): at tens of runs, dropping traces saves nothing.
     """
     global _provider
-    if not settings.gate_otel_enabled:
+    if not settings.traces:
         _provider = NoOpTracerProvider()
         return
     provider = TracerProvider(

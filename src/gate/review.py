@@ -17,7 +17,7 @@ import structlog
 from langgraph.checkpoint.memory import InMemorySaver
 
 from gate.config import Settings, settings_without_dotenv, use_settings
-from gate.errors import GateError, ReviewError
+from gate.errors import GateError, MissingKeyError, ReviewError
 from gate.graph.build import compile_graph
 from gate.graph.checkpoint import use_state_allowlist
 from gate.graph.results import unsettled
@@ -71,10 +71,7 @@ def review_pull_request(pr_url: str, rules: str | Path | None = None) -> list[Ru
             settings = settings.model_copy(update={"gate_extra_policy_dir": Path(rules)})
         validate_policy_index(settings)  # before anything is asked or paid
         if not settings.anthropic_api_key:
-            raise ReviewError(
-                "ANTHROPIC_API_KEY is not set. Set it in the environment or in a .env file in the "
-                "working folder"
-            )
+            raise MissingKeyError
         with tempfile.TemporaryDirectory(prefix="gate-", ignore_cleanup_errors=True) as folder:
             settings = settings.model_copy(update={"gate_workspace_dir": Path(folder)})
             return asyncio.run(

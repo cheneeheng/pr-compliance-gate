@@ -51,13 +51,12 @@ When tracing is enabled, every log line also carries `trace_id` and `span_id`:
 event='verdict' pr_id='003_auth_change' correlation_id='9f2c…' trace_id='4bf92f…' span_id='00f067…'
 ```
 
-That is the join between a log line and a Langfuse trace. Copy the `trace_id` out of a log line to
-open the same review in the trace UI, or copy it out of the UI's **View trace** link to grep the
-log.
+That is the join between a log line and a Langfuse trace: search Langfuse for the `trace_id` of a log
+line, or the log for the id of a trace.
 
 ## Traces
 
-Skip this section if `GATE_OTEL_ENABLED=false`. Setup is in
+Skip this section if `OTEL_EXPORTER_OTLP_ENDPOINT` is empty, as it is by default. Setup is in
 [`OP-01-install.md`](OP-01-install.md); the settings are in
 [`OP-02-configure.md`](OP-02-configure.md).
 
@@ -116,6 +115,7 @@ specialist, at any risk level.
 | Event | Level | Meaning | Healthy? |
 |---|---|---|---|
 | `app_started` | info | Startup complete; the checkpoint path is in the `db` field. | Once per start. |
+| `api_key_missing` | warning | `ANTHROPIC_API_KEY` is empty, so no review can start. | Never. |
 | `app_stopped` | info | Clean shutdown. | Only when you stopped it. |
 | `verdict` | info | A review terminated, with `outcome`. | Expected; one per finished review. |
 | `human_decided` | info | Someone submitted a decision, with `action`. | Expected. |

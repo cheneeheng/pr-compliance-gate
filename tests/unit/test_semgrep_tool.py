@@ -1,4 +1,4 @@
-"""The semgrep investigator tool (ITER_04_v2 §04).
+"""The semgrep investigator tool.
 
 Every degradation path is a branch under ``fail_under = 100``, so each one is exercised against a
 **stubbed subprocess** rather than covered by the ``llm`` run, which does not count. That also

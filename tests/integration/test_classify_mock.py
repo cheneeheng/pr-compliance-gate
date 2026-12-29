@@ -1,4 +1,4 @@
-"""Classifier node with mocked structured output — default-suite test (ITER_01 §04)."""
+"""Classifier node with mocked structured output — default-suite test."""
 
 from __future__ import annotations
 

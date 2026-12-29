@@ -7,11 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**PyPI publication is coming within the next few patch releases.** v0.2.0 lifted the hold — the
-condition was live GitHub intake, which it ships — but did not act on it. Publishing needs the
-one-time Trusted Publishing setup on pypi.org and `.github/workflows/publish.yml.disabled` renamed
-back to `.yml`; until that lands, install from a checkout or a wheel you build yourself.
-
 ### Added
 
 - **One command and one Python function that review a pull request without the web page.**
@@ -46,6 +41,13 @@ back to `.yml`; until that lands, install from a checkout or a wheel you build y
 - **Breaking: the policy index is a flat list, `files: [security.md, ...]`.** An index that
   `GATE_POLICY_INDEX` names and that still has `by_change_type` or `keyword_overrides` stops the start.
   To move, list each of its files once under `files`.
+- **Breaking: the page traces only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set**, as the command does.
+  Before, it sent the diff to port 3000 of the machine by default. A `.env` copied from the old
+  `.env.example` has the address and goes on tracing.
+- **Breaking: a setting outside its range stops the start**, with the name of the setting. The ranges are in
+  `docs/guide/operations/OP-02-configure.md`.
+- The server names a missing `ANTHROPIC_API_KEY` when it starts, with the warning `api_key_missing`. Without
+  it the page refuses to start a review or a new investigation, with `503` and what to do.
 - A predefined rule file that holds no rule stops the start.
 - A model may write 16,000 tokens per call instead of 2,048, or 1,024 for classification and risk score,
   because its thinking counts against that limit. The default of `GATE_SPECIALIST_TIMEOUT_S` is 450

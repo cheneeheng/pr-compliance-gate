@@ -74,7 +74,7 @@ Output only the structured list of findings.{_UNTRUSTED_NOTE}"""
 
 def investigator_system(max_turns: int, max_tool_calls: int) -> str:
     """Build the investigator system prompt. The budgets are stated here *and* enforced by the
-    harness — the prompt shapes behavior, the harness guarantees it (ITER_03 §06)."""
+    harness — the prompt shapes behavior, the harness guarantees it."""
     return f"""You are investigating specific open questions about a code change.
 
 Answer only those questions. Use the fewest tool calls that settle them. You have read-only

@@ -1,4 +1,4 @@
-"""OpenTelemetry instrumentation (ITER_02_v2 §04), asserted through an in-memory exporter.
+"""OpenTelemetry instrumentation, asserted through an in-memory exporter.
 
 Three of these pin gotchas that were designed for rather than debugged: the parallel fan-out must
 not orphan the specialist spans, the run span must be a *root* linked to the request span rather

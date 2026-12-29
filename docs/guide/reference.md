@@ -10,11 +10,11 @@ Base URL: `http://127.0.0.1:8000`. No authentication, no CORS, same-origin UI.
 |---|---|---|---|---|
 | `GET` | `/` | Serve the UI. | `200` HTML | — |
 | `GET` | `/api/prs` | List available sample PRs. Malformed fixtures are omitted. | `200` array of `{pr_id, title, files_changed_count}` | — |
-| `POST` | `/api/reviews` | Start a review. Body: exactly one of `{"pr_id": "003_auth_change"}` or `{"pr_url": "https://github.com/owner/repo/pull/123"}`. | `200 {"thread_id": "…"}` | `422` malformed/unknown fixture, bad URL, or both/neither field; `403` GitHub rejected the token or it lacks scope; `404` repo or PR not found, or private and not readable with this token; `503` GitHub is rate limiting or could not be reached |
+| `POST` | `/api/reviews` | Start a review. Body: exactly one of `{"pr_id": "003_auth_change"}` or `{"pr_url": "https://github.com/owner/repo/pull/123"}`. | `200 {"thread_id": "…"}` | `422` malformed/unknown fixture, bad URL, or both/neither field; `403` GitHub rejected the token or it lacks scope; `404` repo or PR not found, or private and not readable with this token; `503` GitHub is rate limiting or could not be reached, or `ANTHROPIC_API_KEY` is not set |
 | `GET` | `/api/reviews` | List reviews known to this process. | `200` array of `{thread_id, pr_id, source, status, risk_level}` | — |
 | `GET` | `/api/reviews/{thread_id}` | Full review state plus `status` and `langfuse_ui_base`. | `200` object | `404` unknown thread |
 | `GET` | `/api/reviews/{thread_id}/pending` | The packet awaiting a human decision. | `200` packet, or `204` if nothing is pending | `404` unknown thread |
-| `POST` | `/api/reviews/{thread_id}/decision` | Submit a decision. Body: `{"action": "approve", "note": ""}`. | `200 {"status": "resumed"}` | `404` unknown thread; `409` no pending decision |
+| `POST` | `/api/reviews/{thread_id}/decision` | Submit a decision. Body: `{"action": "approve", "note": ""}`. | `200 {"status": "resumed"}` | `404` unknown thread; `409` no pending decision; `503` `request_info` without `ANTHROPIC_API_KEY` |
 
 The server answers only when it is addressed as `127.0.0.1` or `localhost`. Any other host name gets
 `400` with the plain text `Invalid host header`. A `POST` whose `Origin` header names another site
@@ -248,7 +248,7 @@ twice, or the folder in `GATE_EXTRA_POLICY_DIR` cannot be read or holds no rule.
 
 ## Span vocabulary
 
-Present only when `GATE_OTEL_ENABLED=true`. Use these to write filter queries in Langfuse; see
+Present only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set and `GATE_OTEL_ENABLED` is not `false`. Use these to write filter queries in Langfuse; see
 [`operations/OP-04-monitoring.md`](operations/OP-04-monitoring.md) for what to watch.
 
 | Span | Emitted by |
@@ -281,9 +281,9 @@ Present only when `GATE_OTEL_ENABLED=true`. Use these to write filter queries in
 | `gate.semgrep.rule_hits` | `gate.investigator.tool.run_semgrep` | How many hits the scan returned. `0` on a failed run too — the reason reaches the investigation summary, not the span. |
 
 A review that pauses at the human gate produces **two** traces: one up to the pause, one for the
-resumed leg. The UI's **View trace** link points at the first. Search `gate.thread_id` for both.
+resumed leg. Search `gate.thread_id` for both.
 
-The design reasoning behind all of this is in [`../tracing-design.md`](../tracing-design.md).
+Why the spans are built this way is in the docstring of `src/gate/telemetry/tracing.py`.
 
 ## File layout
 
@@ -298,7 +298,7 @@ The design reasoning behind all of this is in [`../tracing-design.md`](../tracin
 | `data/workspaces/<head_sha>/` | Shallow clone of a live PR; the investigator's sandbox root. Derived; LRU-evicted. Path set by `GATE_WORKSPACE_DIR`. |
 | `rules/*.yaml` | The committed, pinned semgrep ruleset. Bundled into the wheel. |
 | `static/index.html` | The entire UI, served by the app. |
-| `examples/demo.py` | The narrated three-beat demo. |
+| `examples/demo.py` | The narrated demo: three samples and one live pull request. |
 
 ## Not in this build
 

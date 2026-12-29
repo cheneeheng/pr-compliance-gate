@@ -1,4 +1,4 @@
-"""The shared subprocess-capability preflight (ITER_03_v2 §04).
+"""The shared subprocess-capability preflight.
 
 Three call sites depend on this — the Agent SDK, the workspace clone, and semgrep — and all three
 fail identically on a ``SelectorEventLoop``: a bare ``NotImplementedError`` with an empty message.

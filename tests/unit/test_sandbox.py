@@ -1,4 +1,4 @@
-"""Investigator sandbox, tools and budget unit tests (ITER_03 §04).
+"""Investigator sandbox, tools and budget unit tests.
 
 The tools are the investigator's whole attack surface: read-only, snapshot-scoped, budgeted.
 They are exercised here through their real closures, without the SDK loop.

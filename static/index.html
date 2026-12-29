@@ -79,8 +79,8 @@
     let pollMs = 0;
     const stopPolling = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } pollMs = 0; };
 
-    // Every poll is an HTTP request, and every request is its own single-span trace
-    // (tracing-design.md §7.2) — so the detail view's cadence *is* trace volume. Parked at the
+    // Every poll is an HTTP request, and every request is its own single-span trace,
+    // so the detail view's cadence *is* trace volume. Parked at the
     // human gate nothing changes until the reviewer acts, so back off 2s -> 10s there: four
     // minutes of reading drops from ~120 polls to ~24.
     function schedule(threadId, ms) {
@@ -210,8 +210,7 @@
     // shape (v3.225.2 serves traces under /project/{id}/traces/{id}, earlier notes assumed
     // /traces/{id}); that shape is not ours to own, and a link that 404s is worse than one click
     // of navigation. The thread id is printed instead — searching it finds *both* legs of a
-    // review that paused at the human gate, which the old deep link could not reach at all
-    // (tracing-design.md §7.1).
+    // review that paused at the human gate, which the old deep link could not reach at all.
     // `trace_id` still gates rendering: no trace id means the run produced no trace, so there is
     // nothing to go looking for.
     function traceLink(s) {
