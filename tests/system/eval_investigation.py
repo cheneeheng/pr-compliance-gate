@@ -1,4 +1,4 @@
-"""Behavioral eval: the investigator settles fixture 003's open question (ITER_03 §04/§06).
+"""Behavioral eval: the investigator settles fixture 003's open question.
 
 Marked ``llm`` — runs the real Claude Agent SDK loop over fixture 003's repo snapshot and needs
 a live ``ANTHROPIC_API_KEY``. Asserts the investigation is populated, stays within the tool-call
@@ -50,7 +50,7 @@ async def test_investigator_examines_expected_files() -> None:
 
 
 async def test_the_investigator_runs_semgrep_and_reports_a_committed_rule() -> None:
-    """Behavioural smoke, not a benchmark — the same standard set in ITER_03 §06.
+    """Behavioural smoke, not a benchmark.
 
     Rule ids are matched by suffix: semgrep prefixes them with the config directory name, which
     depends on where the ruleset resolved to.

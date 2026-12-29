@@ -1,4 +1,4 @@
-"""The API and graph seams live intake adds (ITER_03_v2 §02/§04).
+"""The API and graph seams live intake adds.
 
 Two things are asserted here that nothing else covers: `POST /api/reviews` accepts exactly one of
 `pr_id`/`pr_url` and preflights before a thread exists, and the intake short-circuit reaches the

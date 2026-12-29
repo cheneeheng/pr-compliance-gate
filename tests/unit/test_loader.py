@@ -1,4 +1,4 @@
-"""Fixture-loader unit tests (ITER_01 §04)."""
+"""Fixture-loader unit tests."""
 
 from __future__ import annotations
 

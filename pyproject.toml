@@ -1,7 +1,7 @@
 [project]
 name = "pr-compliance-gate"
 version = "0.2.0"
-description = "A LangGraph + Claude Agent SDK pipeline that reviews pull requests against security, licensing, and data-handling policy before merge — cost-gated, human-in-the-loop."
+description = "Checks whether a pull request follows your compliance rules, as a command, from Python or on a local page"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
@@ -21,15 +21,15 @@ classifiers = [
     "Typing :: Typed",
 ]
 keywords = [
-    "langgraph",
-    "claude-agent-sdk",
-    "anthropic",
-    "agent-orchestration",
-    "human-in-the-loop",
-    "code-review-automation",
+    "compliance",
     "policy-compliance",
-    "rag",
-    "fastapi",
+    "pull-request",
+    "code-review-automation",
+    "security",
+    "license-compliance",
+    "data-protection",
+    "github",
+    "anthropic",
 ]
 dependencies = [
     # An installed wheel has no lock file and takes the newest versions. An upper limit stands where the

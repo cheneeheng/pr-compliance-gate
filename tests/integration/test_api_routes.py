@@ -1,4 +1,4 @@
-"""The read + start half of the API against a fake graph (SKELETON §02, ITER_04 §04).
+"""The read + start half of the API against a fake graph.
 
 Handlers hold no business logic, so what is asserted here is the shaping: status derivation from
 the checkpoint, tolerance of checkpointed values arriving as dicts *or* Pydantic instances, and

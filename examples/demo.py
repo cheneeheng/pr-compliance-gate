@@ -16,8 +16,7 @@ Prerequisites (real Anthropic API calls):
     uv sync --extra semgrep         # optional: the investigator's static-analysis tool
     docker compose -f docker-compose.langfuse.yml up -d   # optional: trace backend
 
-With tracing enabled (the default) each beat prints a Langfuse deep-link. Set
-``GATE_OTEL_ENABLED=false`` to run with no backend; the link is then omitted rather than dead.
+With an address in ``OTEL_EXPORTER_OTLP_ENDPOINT`` each beat prints a link to its trace.
 Beat 4 reviews a live public pull request and needs ``GATE_GITHUB_TOKEN``; without one it is
 skipped and the first three fixture beats still run offline.
 
@@ -132,7 +131,7 @@ def _narrate(beat: Beat, title: str, v: dict[str, Any]) -> None:
     if ref:
         print(f"Pull request: {_field(ref, 'html_url')} @ {_field(ref, 'head_sha')[:12]}")
     trace_id = v.get("trace_id")
-    if trace_id and settings.gate_otel_enabled:
+    if trace_id and settings.traces:
         base = settings.gate_langfuse_ui_base.rstrip("/")
         print(f"Trace       : {base}/traces/{trace_id}")
     print()

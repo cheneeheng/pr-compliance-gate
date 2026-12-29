@@ -1,4 +1,4 @@
-"""Deterministic policy lookup (ITER_01_v2 §04). No LLM, no network, no vector store.
+"""Deterministic policy lookup. No LLM, no network, no vector store.
 
 The startup-validation failures are branches under ``fail_under = 100``, so every one of them is
 exercised here rather than left to a runtime that is supposed to be unreachable.

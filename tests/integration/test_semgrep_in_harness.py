@@ -1,6 +1,6 @@
-"""The semgrep tool as the investigator's fourth tool (ITER_04_v2 §04).
+"""The semgrep tool as the investigator's fourth tool.
 
-The sandbox cases from ITER_03 are re-run against the new tool: it is the same
+The sandbox cases of the other tools are re-run against the new tool: it is the same
 ``Path.resolve()`` + ``is_relative_to()`` check, and the only model-controlled argument is
 ``path``. What is new here is the run budget and the rule that a *failed* run still costs.
 """

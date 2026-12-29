@@ -1,4 +1,4 @@
-"""GATE_STATE_VERSION gate on the checkpoint database (ITER_01_v2 §04).
+"""GATE_STATE_VERSION gate on the checkpoint database.
 
 Removing ``PolicyChunk.distance`` makes pre-v2 checkpoints undeserializable on resume. There is
 deliberately no migration — local single-user demo data — so the recorded version is the gate and

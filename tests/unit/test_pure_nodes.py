@@ -1,4 +1,4 @@
-"""The two pure-Python decision points: risk-level derivation and the verdict node (ITER_02 §04).
+"""The two pure-Python decision points: risk-level derivation and the verdict node.
 
 Both live in code and config, so changing them never means re-prompting a model.
 """

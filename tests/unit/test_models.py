@@ -1,4 +1,4 @@
-"""Model-tier factory, message assembly, cost estimation, diff truncation (SKELETON §06)."""
+"""Model-tier factory, message assembly, cost estimation, diff truncation."""
 
 from __future__ import annotations
 

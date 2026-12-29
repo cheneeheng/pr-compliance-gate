@@ -1,5 +1,4 @@
-"""Specialist fan-out: policy slicing, investigation context, and the timeout escape hatch
-(ITER_02 §04).
+"""Specialist fan-out: policy slicing, investigation context, and the timeout escape hatch.
 
 Each specialist sees only its own policy slice — small prompts, checkable citations — and a slow
 model must escalate rather than hang the graph.
@@ -148,7 +147,7 @@ async def test_an_investigation_without_static_hits_adds_no_evidence_block(
 async def test_the_security_specialist_also_owns_data_handling_policy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Three policy areas, two specialists: DATA-* belongs to security (DECISION_LOG entry 4)."""
+    """Three policy areas, two specialists: DATA-* belongs to security."""
     captured: dict[str, Any] = {}
 
     async def _capture(_model: object, _schema: object, _system: str, user: str) -> Any:
