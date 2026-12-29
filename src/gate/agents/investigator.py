@@ -132,8 +132,8 @@ def _own_files(root: Path) -> Iterator[Path]:
 def _grep(root: Path, pattern: str, max_chars: int) -> str:
     """Substring search over the snapshot, bounded in what it reads and in what it returns.
 
-    Blocking; the tool runs it in a thread. A search that hit a size limit says so first, because
-    "no matches" alone would let an author hide code behind padding.
+    Blocking; the tool runs it in a thread. A search that hit a limit says so first, because an
+    author could hide code behind padding or behind many harmless matches.
     """
     hits: list[str] = []
     notes: list[str] = []
@@ -151,13 +151,16 @@ def _grep(root: Path, pattern: str, max_chars: int) -> str:
         remaining -= len(data)
         for i, line in enumerate(data.decode(errors="replace").splitlines(), start=1):
             at = line.find(pattern)
-            if at >= 0 and len(hits) < _GREP_MAX_HITS:
+            if at >= 0 and len(hits) <= _GREP_MAX_HITS:  # one more than shown, to know of it
                 start = max(0, at - _GREP_MAX_LINE_CHARS // 2)
                 shown = line[start : start + _GREP_MAX_LINE_CHARS].strip()
                 hits.append(f"{file.relative_to(root).as_posix()}:{i}: {shown}")
-        if len(hits) >= _GREP_MAX_HITS:
+        if len(hits) > _GREP_MAX_HITS:
             break
-    return "\n".join([*notes, *(hits or ["no matches"])])[:max_chars]
+    answer = "\n".join([*notes, *(hits[:_GREP_MAX_HITS] or ["no matches"])])
+    if len(hits) > _GREP_MAX_HITS or len(answer) > max_chars:
+        answer = f"[incomplete: there are more matches. Search for something longer]\n{answer}"
+    return answer[:max_chars]
 
 
 @contextmanager

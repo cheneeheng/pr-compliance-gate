@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The investigator is told when a search has more matches than the 40 it is shown, so many harmless ones no
+  longer hide the rest in silence.
 - The static scan covers every file that the pull request changes. It used to pass over folders such as
   `tests/` and `vendor/` and over files above 1 MB, without a word. A changed file that it cannot read as
   code, or not in time, is named in the reason of each rule and on the page.

@@ -128,7 +128,27 @@ async def test_grep_repo_caps_its_own_result_size(snapshot: Path) -> None:
     grep_repo = _tools(snapshot, tracker)["grep_repo"]
 
     lines = (await grep_repo({"pattern": "hit"}))["content"][0]["text"].splitlines()
-    assert len(lines) == _GREP_MAX_HITS
+    assert len(lines) == _GREP_MAX_HITS + 1
+    assert "there are more" in lines[0]  # or decoy lines would hide the real one
+
+
+async def test_grep_repo_says_nothing_about_more_when_it_shows_every_match(snapshot: Path) -> None:
+    (snapshot / "many.txt").write_text("hit\n" * _GREP_MAX_HITS, encoding="utf-8")
+
+    lines = (await _grep(snapshot, "hit")).splitlines()
+
+    assert len(lines) == _GREP_MAX_HITS and lines[0] == "many.txt:1: hit"
+
+
+async def test_grep_repo_says_when_long_paths_push_matches_out(snapshot: Path) -> None:
+    """The author picks the paths, so a few long ones can use up the size of the answer."""
+    (snapshot / f"{'d' * 200}.txt").write_text("needle\n" * 10, encoding="utf-8")
+    (snapshot / "zz.txt").write_text("needle\n", encoding="utf-8")
+
+    answer = await _grep(snapshot, "needle", max_file_chars=1_000)
+
+    assert len(answer) <= 1_000
+    assert "zz.txt" not in answer and "there are more" in answer.splitlines()[0]
 
 
 async def test_grep_repo_skips_files_it_cannot_read(
