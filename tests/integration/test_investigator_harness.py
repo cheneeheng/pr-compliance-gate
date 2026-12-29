@@ -133,6 +133,8 @@ async def test_the_agent_gets_only_the_gates_own_tools_and_none_of_the_operators
     assert argv[argv.index("--tools") + 1] == ""  # no built-in tool
     assert "--setting-sources=" in argv  # no settings, hooks, plugins or CLAUDE.md, from anywhere
     assert "--strict-mcp-config" in argv
+    # Tools of the CLI itself that its start message still lists.
+    assert argv[argv.index("--disallowedTools") + 1] == "Monitor,PushNotification"
     assert options.cwd == repo_snapshot_dir(_PR_ID).resolve()
     # The CLI replaces `@path` in a prompt with that file's content, tools or no tools, and the
     # prompt carries file names the pull request's author chose.

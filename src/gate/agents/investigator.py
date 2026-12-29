@@ -481,6 +481,8 @@ async def _run_investigation(
             # `setting_sources=[]`: the CLI would then run the hooks in the pull request's own
             # `.claude/` and read its CLAUDE.md as instructions.
             tools=[],
+            # The CLI's start message lists these two all the same.
+            disallowed_tools=["Monitor", "PushNotification"],
             setting_sources=[],
             strict_mcp_config=True,
             cwd=root,
